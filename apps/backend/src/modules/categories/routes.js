@@ -1,8 +1,9 @@
+import { cleanMasterLabel, masterLabelKey } from '@wrs/shared';
 import { v4 as uuid } from 'uuid';
 import { z } from 'zod';
 
 import knex from '../../db/knex.js';
-import { notFound } from '../../utils/errors.js';
+import { badRequest, notFound } from '../../utils/errors.js';
 import { validate } from '../../utils/validate.js';
 
 const schema = z.object({
@@ -16,6 +17,19 @@ const schema = z.object({
 const mappingSchema = z.object({
   accessory_category_ids: z.array(z.string().uuid()).max(200).default([]),
 });
+
+/**
+ * Reject a label that already exists (active, same shop + type) once case, dash
+ * style, invisible characters and extra spaces are ignored.
+ */
+async function assertUniqueCategoryLabel(shopId, label, type, exceptId = null) {
+  const key = masterLabelKey(label);
+  const rows = await knex('categories')
+    .where({ shop_id: shopId, category_type: type, is_active: true })
+    .select('id', 'label');
+  const clash = rows.find((r) => r.id !== exceptId && masterLabelKey(r.label) === key);
+  if (clash) throw badRequest(`Category "${clash.label}" already exists`);
+}
 
 export default async function categoryRoutes(fastify) {
   fastify.addHook('onRequest', fastify.authenticate);
@@ -176,6 +190,8 @@ export default async function categoryRoutes(fastify) {
 
   fastify.post('/', async (request) => {
     const body = validate(schema, request.body || {});
+    body.label = cleanMasterLabel(body.label);
+    await assertUniqueCategoryLabel(request.shopId, body.label, body.category_type);
     const id = uuid();
     await knex('categories').insert({ ...body, id, shop_id: request.shopId });
     const row = await knex('categories').where({ id }).first();
@@ -189,6 +205,15 @@ export default async function categoryRoutes(fastify) {
       .where({ id: request.params.id, shop_id: request.shopId })
       .first();
     if (!row) throw notFound('Category not found');
+    if (body.label !== undefined) {
+      body.label = cleanMasterLabel(body.label);
+      await assertUniqueCategoryLabel(
+        request.shopId,
+        body.label,
+        body.category_type || row.category_type,
+        row.id
+      );
+    }
     const after = await knex.transaction(async (trx) => {
       await trx('categories')
         .where({ id: row.id })

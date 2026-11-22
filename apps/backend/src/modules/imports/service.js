@@ -1,6 +1,8 @@
 import {
+  cleanMasterLabel,
   createAccessorySchema,
   createProductSchema,
+  masterLabelKey,
   normalizeProductCode,
   normalizeProductName,
   resolveFullProductCode,
@@ -278,7 +280,7 @@ async function prepareProductRows(shopId, csvRows, options = {}) {
 
     const categoryName = normalizeLower(payload.category_name);
     if (categoryName) {
-      payload.category_id = productCategories.get(categoryName) || null;
+      payload.category_id = productCategories.get(masterLabelKey(categoryName)) || null;
     }
     delete payload.category_name;
 
@@ -342,7 +344,7 @@ async function prepareAccessoryRows(shopId, csvRows) {
     if (payload.threshold === undefined) payload.threshold = 5;
 
     const categoryName = normalizeLower(payload.category_name);
-    if (categoryName) payload.category_id = accessoryCategories.get(categoryName) || null;
+    if (categoryName) payload.category_id = accessoryCategories.get(masterLabelKey(categoryName)) || null;
     delete payload.category_name;
 
     delete payload.product_category_names;
@@ -466,8 +468,9 @@ async function loadCategoryLabelMap(shopId, type) {
     .select('id', 'label');
   const out = new Map();
   rows.forEach((r) => {
-    const k = normalizeLower(r.label);
-    if (k) out.set(k, r.id);
+    // Key ignores case, dash style, invisible characters and extra spaces (Excel paste).
+    const k = masterLabelKey(r.label);
+    if (k && !out.has(k)) out.set(k, r.id);
   });
   return out;
 }
@@ -476,10 +479,12 @@ async function insertCategoryLabels(shopId, type, labels) {
   const existing = await loadCategoryLabelMap(shopId, type);
   const rows = [];
   for (const label of labels) {
-    const v = normalizeLower(label);
-    if (!v || existing.has(v)) continue;
+    const k = masterLabelKey(label);
+    if (!k || existing.has(k)) continue;
+    // Store the cleaned, upper-case label like the rest of the catalogue.
+    const v = cleanMasterLabel(label).toUpperCase();
     rows.push({ id: uuid(), shop_id: shopId, label: v, category_type: type, sort_order: 0, is_active: true });
-    existing.set(v, 'x');
+    existing.set(k, 'x');
   }
   await insertInChunks('categories', rows);
 }

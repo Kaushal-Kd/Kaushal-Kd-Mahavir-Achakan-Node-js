@@ -22,3 +22,4 @@ export * from './gstAllocation.js';
 export * from './gcsImageUrl.js';
 export * from './naturalSort.js';
 export * from './orderCustomerSnapshot.js';
+export * from './masterLabel.js';
