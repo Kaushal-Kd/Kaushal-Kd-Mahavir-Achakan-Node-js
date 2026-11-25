@@ -286,7 +286,7 @@ async function prepareProductRows(shopId, csvRows, options = {}) {
 
     const parsed = createProductSchema.safeParse({ ...payload, code, shop_id: shopId });
     if (!parsed.success) {
-      errors.push(makeRowError(row.row_number, code, parsed.error.issues[0]?.message || 'Invalid row', row.data));
+      errors.push(makeRowError(row.row_number, code, zodIssueText(parsed.error), row.data));
       continue;
     }
     candidates.push({
@@ -351,7 +351,7 @@ async function prepareAccessoryRows(shopId, csvRows) {
 
     const parsed = createAccessorySchema.safeParse({ ...payload, shop_id: shopId });
     if (!parsed.success) {
-      errors.push(makeRowError(row.row_number, null, parsed.error.issues[0]?.message || 'Invalid row', row.data));
+      errors.push(makeRowError(row.row_number, null, zodIssueText(parsed.error), row.data));
       continue;
     }
     candidates.push({
@@ -867,11 +867,15 @@ function parseCsvText(csvText) {
     .split('\n')
     .filter((l, idx, arr) => !(idx === arr.length - 1 && l.trim() === ''));
   if (!lines.length) throw badRequest('CSV is empty');
-  const headers = parseCsvLine(lines[0]).map((h) => String(h || '').trim().toLowerCase());
+  // Excel "Save as" often writes a byte-order mark at the start.
+  if (lines[0].charCodeAt(0) === 0xfeff) lines[0] = lines[0].slice(1);
+  // Excel exports may be comma, tab ("Text (Tab delimited)") or semicolon separated.
+  const delimiter = detectCsvDelimiter(lines[0]);
+  const headers = parseCsvLine(lines[0], delimiter).map(normalizeImportHeader);
   if (!headers.length) throw badRequest('CSV header row is required');
   const rows = [];
   for (let i = 1; i < lines.length; i += 1) {
-    const cols = parseCsvLine(lines[i]);
+    const cols = parseCsvLine(lines[i], delimiter);
     if (cols.every((c) => String(c || '').trim() === '')) continue;
     const data = {};
     headers.forEach((h, idx) => {
@@ -882,7 +886,42 @@ function parseCsvText(csvText) {
   return { headers, rows };
 }
 
-function parseCsvLine(line) {
+// Column names used by the app's own Export file -> import template keys.
+const IMPORT_HEADER_ALIASES = {
+  category_name: 'category_name',
+  rent_price: 'price_rent',
+  sell_price: 'price_sell',
+  purchase_price: 'purchase_price',
+  lifetime_gap: 'lifetime_gap',
+  vendor_id: 'vendor_id',
+  main_image_url: 'main_image',
+  image_url: 'image_url',
+  design_details: 'notes',
+  active: 'is_active',
+};
+
+/** "Rent Price" / "rent price" / "rent_price" -> template key ("price_rent"). */
+function normalizeImportHeader(header) {
+  const key = String(header || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  return IMPORT_HEADER_ALIASES[key] || key;
+}
+
+/** Pick the separator that splits the header row into the most columns. */
+export function detectCsvDelimiter(headerLine) {
+  const counts = { ',': 0, '\t': 0, ';': 0 };
+  let inQuotes = false;
+  for (const ch of String(headerLine || '')) {
+    if (ch === '"') inQuotes = !inQuotes;
+    else if (!inQuotes && ch in counts) counts[ch] += 1;
+  }
+  const [best, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  return n > 0 ? best : ',';
+}
+
+export function parseCsvLine(line, delimiter = ',') {
   const out = [];
   let cur = '';
   let inQuotes = false;
@@ -895,7 +934,7 @@ function parseCsvLine(line) {
       } else {
         inQuotes = !inQuotes;
       }
-    } else if (ch === ',' && !inQuotes) {
+    } else if (ch === delimiter && !inQuotes) {
       out.push(cur);
       cur = '';
     } else {
@@ -904,6 +943,14 @@ function parseCsvLine(line) {
   }
   out.push(cur);
   return out;
+}
+
+/** "name: Required" instead of a bare "Required" so users know which column to fix. */
+function zodIssueText(error) {
+  const issue = error?.issues?.[0];
+  if (!issue) return 'Invalid row';
+  const field = Array.isArray(issue.path) && issue.path.length ? issue.path.join('.') : '';
+  return field ? `${field}: ${issue.message}` : issue.message;
 }
 
 function parseJsonSafe(value) {
