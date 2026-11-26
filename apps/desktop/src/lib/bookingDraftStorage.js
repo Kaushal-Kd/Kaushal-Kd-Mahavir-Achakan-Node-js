@@ -240,6 +240,12 @@ export function isSnapshotTriviallyEmpty(snapshot) {
   if (snapStr(snapshot, 'customerQuery')) return false;
   if (snapStr(snapshot, 'customerNotes', 'customer_notes')) return false;
   if (snapStr(snapshot, 'referenceName', 'reference_name')) return false;
+  if (
+    Array.isArray(snapshot.references) &&
+    snapshot.references.some((r) => String(r?.name || r?.number || '').trim())
+  ) {
+    return false;
+  }
   if (snapStr(snapshot, 'contactNo1', 'contact_no1')) return false;
   if (snapStr(snapshot, 'contactNo2', 'contact_no2')) return false;
   if (snapStr(snapshot, 'contact2Name', 'contact2_name')) return false;

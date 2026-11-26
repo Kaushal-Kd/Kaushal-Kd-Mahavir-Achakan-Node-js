@@ -10,6 +10,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import TableColumnPicker from '../../components/ui/TableColumnPicker.jsx';
 import Select from '../../components/ui/Select.jsx';
 import { useDataTableColumns } from '../../hooks/useDataTableColumns.js';
+import { buildBillBookNoColumn } from '../../lib/billBookNoColumn.js';
 import { reportsApi } from '../../lib/api/reports.js';
 import {
   fetchAllReportRows,
@@ -79,6 +80,7 @@ const PendingBills = () => {
           <BookingBillLink orderId={r.id}>{r.order_number || '—'}</BookingBillLink>
         ),
       },
+      buildBillBookNoColumn(),
       {
         key: 'customer_name',
         header: 'Name',
@@ -312,6 +314,7 @@ const PendingBills = () => {
               options={[
                 { value: 'return_date', label: 'Return date' },
                 { value: 'bill_no', label: 'Bill number' },
+                { value: 'bill_book_no', label: 'Bill book number' },
               ]}
             />
           </div>

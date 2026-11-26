@@ -2,9 +2,9 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
 import {
-  countPdfRichWrappedLines,
-  drawPdfRichLinesInCell,
-  pdfRichLineHeight,
+  drawPdfRichCell,
+  pdfRichCharStyles,
+  pdfRichPlainText,
 } from './pdfRichText.js';
 import { pdfSafeText } from './pdfSafeText.js';
 
@@ -17,10 +17,10 @@ const TABLE_BOTTOM_MARGIN_MM = 16;
 
 /**
  * @param {Array<{ width?: number, fontSize?: number, richGet?: (row: object) => unknown }>} columns
- * @returns {Record<number, { cellWidth?: number, fontSize?: number }>}
+ * @returns {Record<number, { cellWidth?: number, fontSize?: number, fontStyle?: string }>}
  */
 function buildColumnStyles(columns) {
-  /** @type {Record<number, { cellWidth?: number, fontSize?: number }>} */
+  /** @type {Record<number, { cellWidth?: number, fontSize?: number, fontStyle?: string }>} */
   const columnStyles = {};
   columns.forEach((c, i) => {
     const style = {};
@@ -28,6 +28,8 @@ function buildColumnStyles(columns) {
     if (Number.isFinite(w) && w > 0) style.cellWidth = w;
     const fs = Number(c.fontSize);
     if (Number.isFinite(fs) && fs > 0) style.fontSize = fs;
+    // Wrap rich cells as if all bold, so the mixed text drawn over them always fits.
+    if (typeof c.richGet === 'function') style.fontStyle = 'bold';
     if (Object.keys(style).length) columnStyles[i] = style;
   });
   return columnStyles;
@@ -45,10 +47,8 @@ function cellBodyText(columns, richColIndexes, row, colIndex) {
   if (richColIndexes.has(colIndex) && typeof c.richGet === 'function') {
     const richLines = c.richGet(row);
     if (Array.isArray(richLines) && richLines.length) {
-      // Plain text drives row height; rich text is drawn over the cell in didDrawCell.
-      const plain = c.get ? c.get(row) : row[c.key];
-      if (plain === null || plain === undefined) return '';
-      return pdfSafeText(plain);
+      // autoTable wraps/splits this text; didDrawCell redraws the same lines with bold runs.
+      return pdfRichPlainText(richLines);
     }
   }
   const raw = c.get ? c.get(row) : row[c.key];
@@ -81,6 +81,8 @@ function strokePdfCell(doc, cell) {
 
 function attachRichCellDrawing(doc, params) {
   const { columns, richColIndexes, getRowAt } = params;
+  // A tall row can continue on the next page; remember how far each cell got.
+  const progress = new Map();
   return (data) => {
     if (data.section === 'body' && richColIndexes.has(data.column.index)) {
       const row = getRowAt(data.row.index);
@@ -88,46 +90,20 @@ function attachRichCellDrawing(doc, params) {
       if (row && typeof col?.richGet === 'function') {
         const richLines = col.richGet(row);
         if (Array.isArray(richLines) && richLines.length) {
+          const key = `${data.row.index}:${data.column.index}`;
+          let state = progress.get(key);
+          if (!state) {
+            state = { styles: pdfRichCharStyles(richLines), cursor: { pos: 0 } };
+            progress.set(key, state);
+          }
           doc.setFillColor(...WHITE);
           doc.rect(data.cell.x, data.cell.y, data.cell.width, data.cell.height, 'F');
-          drawPdfRichLinesInCell(doc, data.cell, richLines, { fontSize: col.fontSize });
+          drawPdfRichCell(doc, data.cell, state.styles, state.cursor);
         }
       }
     }
     // White fills and empty cells drop autoTable grid lines — stroke every cell after draw.
     strokePdfCell(doc, data.cell);
-  };
-}
-
-/**
- * Ensure rich-text cells are tall enough for every line (product + accessories).
- * @param {Array<{ richGet?: (row: object) => unknown }>} columns
- * @param {Set<number>} richColIndexes
- * @param {(rowIndex: number) => object|undefined} getRowAt
- */
-function attachRichCellMinHeight(columns, richColIndexes, getRowAt, doc) {
-  return (data) => {
-    if (data.section !== 'body' || !richColIndexes.has(data.column.index)) return;
-    const row = getRowAt(data.row.index);
-    const col = columns[data.column.index];
-    if (!row || typeof col?.richGet !== 'function') return;
-    const richLines = col.richGet(row);
-    const lineCount = Array.isArray(richLines) ? richLines.length : 0;
-    if (lineCount === 0) return;
-    const fontSize = Number(col.fontSize) > 0 ? Number(col.fontSize) : 8;
-    const width = Number(col.width);
-    // Count wrapped lines so larger fonts are never clipped at the bottom of the cell.
-    const printed =
-      doc && Number.isFinite(width) && width > 4
-        ? countPdfRichWrappedLines(doc, richLines, width - 4, fontSize)
-        : lineCount;
-    if (printed <= 1 && lineCount <= 1) return;
-    const minHeight = Math.max(
-      Number(data.cell.height) || 0,
-      printed * pdfRichLineHeight(fontSize) + 4,
-      lineCount * fontSize * 0.525 + 3
-    );
-    data.cell.styles.minCellHeight = minHeight;
   };
 }
 
@@ -321,12 +297,6 @@ export function appendTableToPdfDoc(doc, columns, rows, options = {}) {
       ...line,
     },
     alternateRowStyles: {},
-    didParseCell: attachRichCellMinHeight(
-      columns,
-      richColIndexes,
-      (rowIndex) => list[rowIndex],
-      doc
-    ),
     didDrawCell: attachRichCellDrawing(doc, {
       columns,
       richColIndexes,
@@ -345,7 +315,7 @@ export function appendTableToPdfDoc(doc, columns, rows, options = {}) {
  */
 export function buildTablePdfDoc(columns, rows, options = {}) {
   const doc = new jsPDF({
-    orientation: pdfOrientation(columns),
+    orientation: options.orientation || pdfOrientation(columns),
     unit: 'mm',
     format: 'a4',
   });
@@ -431,12 +401,6 @@ export function buildGroupedTablePdfDoc(columns, groups, options = {}) {
         ...line,
       },
       alternateRowStyles: {},
-      didParseCell: attachRichCellMinHeight(
-        columns,
-        richColIndexes,
-        (rowIndex) => (groupRows || [])[rowIndex],
-        doc
-      ),
       didDrawCell: attachRichCellDrawing(doc, {
         columns,
         richColIndexes,

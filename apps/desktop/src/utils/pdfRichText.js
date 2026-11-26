@@ -2,88 +2,124 @@ import { pdfSafeText } from './pdfSafeText.js';
 
 /**
  * @typedef {{ text: string, bold?: boolean }} PdfTextSegment
- * @typedef {{ segments: PdfTextSegment[] }} PdfRichLine
+ * @typedef {{ segments?: PdfTextSegment[], rule?: boolean }} PdfRichLine
+ * @typedef {{ ch: string, bold: boolean, rule: boolean }} PdfRichChar
  */
 
-const FONT_SIZE = 8;
-const LINE_H_PER_PT = 0.45;
+// Whitespace plus what pdfSafeText removes; never printed as a visible character.
+const DROPPED_CHAR = new RegExp('[\\s\\u00A0\\u20B9\\u200B-\\u200D\\uFEFF]');
+
+/** Placeholder text for a divider line; autoTable reserves one text line for it. */
+export const PDF_RICH_RULE_MARK = '----';
 
 /**
- * Draw mixed bold/normal lines inside an autoTable cell (clears default text first).
- *
- * @param {import('jspdf').jsPDF} doc
- * @param {{ x: number, y: number, width: number, height: number }} cell
+ * Plain text that autoTable lays out for a rich cell: one paragraph per rich line.
+ * The column is measured in bold, so the row is always tall enough for the mixed
+ * bold/normal text drawn over it and autoTable can split it across pages itself.
  * @param {PdfRichLine[]} lines
+ * @returns {string}
  */
-/** Line height (mm) used when drawing rich lines at a font size. */
-export function pdfRichLineHeight(fontSize = FONT_SIZE) {
-  return (Number(fontSize) > 0 ? Number(fontSize) : FONT_SIZE) * LINE_H_PER_PT;
+export function pdfRichPlainText(lines) {
+  return (Array.isArray(lines) ? lines : [])
+    .map((line) => {
+      if (line?.rule) return PDF_RICH_RULE_MARK;
+      const segments = Array.isArray(line?.segments) ? line.segments : [];
+      return pdfSafeText(segments.map((seg) => String(seg?.text ?? '')).join(''));
+    })
+    .join('\n');
 }
 
 /**
- * Number of printed lines the rich lines take once wrapped to `innerWidth` (mm).
- * Measured in bold so the estimate never comes out short.
+ * Per-character style of `pdfRichPlainText(lines)`, whitespace dropped, so wrapped
+ * lines (which lose spaces at the break) can be matched back to their segments.
+ * @param {PdfRichLine[]} lines
+ * @returns {PdfRichChar[]}
  */
-export function countPdfRichWrappedLines(doc, lines, innerWidth, fontSize = FONT_SIZE) {
-  const list = Array.isArray(lines) ? lines : [];
-  if (!(innerWidth > 0)) return list.length;
-  doc.setFontSize(Number(fontSize) > 0 ? Number(fontSize) : FONT_SIZE);
-  doc.setFont('helvetica', 'bold');
-  let count = 0;
-  for (const line of list) {
+export function pdfRichCharStyles(lines) {
+  /** @type {PdfRichChar[]} */
+  const out = [];
+  for (const line of Array.isArray(lines) ? lines : []) {
     if (line?.rule) {
-      count += 1;
+      for (const ch of PDF_RICH_RULE_MARK) out.push({ ch, bold: false, rule: true });
       continue;
     }
-    const text = pdfSafeText(
-      (Array.isArray(line?.segments) ? line.segments : []).map((seg) => seg.text || '').join('')
-    );
-    count += Math.max(1, doc.splitTextToSize(text, innerWidth).length);
-  }
-  doc.setFont('helvetica', 'normal');
-  return count;
-}
-
-export function drawPdfRichLinesInCell(doc, cell, lines, opts = {}) {
-  const fontSize = Number(opts.fontSize) > 0 ? Number(opts.fontSize) : FONT_SIZE;
-  const LINE_H = fontSize * LINE_H_PER_PT;
-  const pad = 2;
-  const maxX = cell.x + cell.width - pad;
-  let x = cell.x + pad;
-  let y = cell.y + pad + LINE_H;
-  const list = Array.isArray(lines) ? lines : [];
-
-  doc.setFontSize(fontSize);
-  doc.setTextColor(0, 0, 0);
-
-  for (let li = 0; li < list.length; li += 1) {
-    if (li > 0) {
-      x = cell.x + pad;
-      y += LINE_H;
-    }
-    if (list[li]?.rule) {
-      if (y > cell.y + cell.height - pad) return;
-      doc.setDrawColor(0, 0, 0);
-      doc.setLineWidth(0.25);
-      doc.line(cell.x + pad, y - 1.2, cell.x + cell.width - pad, y - 1.2);
-      continue;
-    }
-    const segments = Array.isArray(list[li]?.segments) ? list[li].segments : [];
-    for (const seg of segments) {
-      const text = pdfSafeText(seg.text);
-      if (!text) continue;
-      doc.setFont('helvetica', seg.bold ? 'bold' : 'normal');
-      const chunks = text.split(/(\s+)/).filter((c) => c.length > 0);
-      for (const chunk of chunks) {
-        const w = doc.getTextWidth(chunk);
-        if (x + w > maxX && x > cell.x + pad) {
-          x = cell.x + pad;
-          y += LINE_H;
-        }
-        if (y > cell.y + cell.height - pad) return;
-        doc.text(chunk, x, y);
-        x += w;
+    for (const seg of Array.isArray(line?.segments) ? line.segments : []) {
+      for (const ch of String(seg?.text ?? '')) {
+        if (DROPPED_CHAR.test(ch)) continue;
+        out.push({ ch, bold: !!seg?.bold, rule: false });
       }
     }
   }
+  return out;
+}
+
+/**
+ * Split one printed line into bold/normal runs, consuming styles from `cursor.pos`.
+ * @param {string} text printed line as wrapped by autoTable
+ * @param {PdfRichChar[]} styles
+ * @param {{ pos: number }} cursor advanced past the characters used
+ * @returns {{ rule: boolean, runs: Array<{ text: string, bold: boolean }> }}
+ */
+export function pdfRichLineRuns(text, styles, cursor) {
+  const runs = [];
+  let bold = false;
+  let sawChar = false;
+  let allRule = true;
+  for (const ch of String(text ?? '')) {
+    if (!/\s/.test(ch)) {
+      const style = styles[cursor.pos];
+      if (style) {
+        cursor.pos += 1;
+        bold = style.bold;
+        if (!style.rule) allRule = false;
+      } else {
+        allRule = false;
+      }
+      sawChar = true;
+    }
+    const last = runs[runs.length - 1];
+    if (last && last.bold === bold) last.text += ch;
+    else runs.push({ text: ch, bold });
+  }
+  return { rule: sawChar && allRule, runs };
+}
+
+/**
+ * Redraw the lines autoTable placed in this cell (this page's part of the row)
+ * with their bold/normal styling. `cursor` carries over to the next page part.
+ * @param {import('jspdf').jsPDF} doc
+ * @param {object} cell autoTable cell (text already wrapped, height final)
+ * @param {PdfRichChar[]} styles
+ * @param {{ pos: number }} cursor
+ */
+export function drawPdfRichCell(doc, cell, styles, cursor) {
+  const printed = Array.isArray(cell?.text) ? cell.text : [String(cell?.text ?? '')];
+  const fontSize = Number(cell?.styles?.fontSize) || 8;
+  const k = doc.internal.scaleFactor;
+  const sizeMm = fontSize / k;
+  const lineH = sizeMm * (doc.getLineHeightFactor ? doc.getLineHeightFactor() : 1.15);
+  const pos = typeof cell.getTextPos === 'function' ? cell.getTextPos() : { x: cell.x + 2, y: cell.y + 2 };
+  const right = cell.x + cell.width - (typeof cell.padding === 'function' ? cell.padding('right') : 2);
+  // Same top offset autoTable uses for its own text, so lines land in its slots.
+  let y = pos.y + sizeMm * (2 - 1.15);
+
+  doc.setFontSize(fontSize);
+  doc.setTextColor(0, 0, 0);
+  for (const text of printed) {
+    const { rule, runs } = pdfRichLineRuns(text, styles, cursor);
+    if (rule) {
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.25);
+      doc.line(pos.x, y - sizeMm * 0.35, right, y - sizeMm * 0.35);
+    } else {
+      let x = pos.x;
+      for (const run of runs) {
+        doc.setFont('helvetica', run.bold ? 'bold' : 'normal');
+        doc.text(run.text, x, y);
+        x += doc.getTextWidth(run.text);
+      }
+    }
+    y += lineH;
+  }
+  doc.setFont('helvetica', 'normal');
 }

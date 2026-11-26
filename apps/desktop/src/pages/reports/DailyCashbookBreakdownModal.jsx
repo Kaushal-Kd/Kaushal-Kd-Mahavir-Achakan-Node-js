@@ -27,6 +27,9 @@ function BreakdownTable({ title, rows, amountClassName, total, emptyLabel }) {
                   <TableHeaderLabel>Bill number</TableHeaderLabel>
                 </th>
                 <th className="text-left">
+                  <TableHeaderLabel>Bill book no</TableHeaderLabel>
+                </th>
+                <th className="text-left">
                   <TableHeaderLabel>Name</TableHeaderLabel>
                 </th>
                 <th className="text-left">
@@ -44,6 +47,7 @@ function BreakdownTable({ title, rows, amountClassName, total, emptyLabel }) {
                     {formatFinancialRecordDateTime(r)}
                   </td>
                   <td className="py-1.5 pr-2 text-gray-900 whitespace-nowrap">{r.ref_no || '—'}</td>
+                  <td className="py-1.5 pr-2 text-gray-900 whitespace-nowrap">{r.bill_book_no || '—'}</td>
                   <td className="py-1.5 px-2 text-gray-800">{r.customer_name || '—'}</td>
                   <td className="py-1.5 px-2 text-gray-700">{r.details || '—'}</td>
                   <td className={`py-1.5 pl-2 text-right tabular-nums ${amountClassName}`}>
@@ -52,7 +56,7 @@ function BreakdownTable({ title, rows, amountClassName, total, emptyLabel }) {
                 </tr>
               ))}
               <tr className="border-t border-gray-200 bg-gray-50">
-                <td colSpan={4} className="py-1.5 pr-2 font-semibold text-gray-900">
+                <td colSpan={5} className="py-1.5 pr-2 font-semibold text-gray-900">
                   Total
                 </td>
                 <td className={`py-1.5 pl-2 text-right font-semibold tabular-nums ${amountClassName}`}>
@@ -73,6 +77,7 @@ BreakdownTable.propTypes = {
     PropTypes.shape({
       row_id: PropTypes.string,
       ref_no: PropTypes.string,
+      bill_book_no: PropTypes.string,
       customer_name: PropTypes.string,
       details: PropTypes.string,
       amount: PropTypes.number,

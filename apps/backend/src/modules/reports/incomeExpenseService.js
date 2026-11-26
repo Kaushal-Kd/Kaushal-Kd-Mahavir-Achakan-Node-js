@@ -340,6 +340,7 @@ function applyPaymentDateRange(qb, from, to, dateBasis) {
 function paymentSearchOr(b, like) {
   b.where('pa.name', 'like', like)
     .orWhere('o.order_number', 'like', like)
+    .orWhere('o.bill_book_no', 'like', like)
     .orWhere('s.sale_number', 'like', like)
     .orWhere('s.customer_name', 'like', like)
     .orWhere('c.name', 'like', like)
@@ -494,6 +495,7 @@ function mapIncomePaymentRow(r) {
     date: resolveRowDateTime(r),
     ...financialRowTimestamps(r),
     bill_no: r.sale_number || r.order_number || '',
+    bill_book_no: r.sale_id ? '' : String(r.bill_book_no || '').trim(),
     name:
       customerName ||
       (isDamage ? 'DAMAGE / MISSING' : hasSale ? 'CUSTOMER SALE' : hasOrder ? 'CUSTOMER RENT' : 'CUSTOMER PAYMENT'),
@@ -542,6 +544,7 @@ export function mapExpensePaymentRow(r) {
     date: resolveRowDateTime(r),
     ...financialRowTimestamps(r),
     bill_no: r.sale_number || r.order_number || '',
+    bill_book_no: r.sale_id ? '' : String(r.bill_book_no || '').trim(),
     name:
       customerName ||
       (isDamage ? 'DAMAGE / MISSING' : hasOrder ? 'CUSTOMER REFUND' : 'REFUND'),
@@ -850,6 +853,7 @@ async function listIncomePaymentRows(shopId, from, to, search, opts = {}) {
       'p.order_id',
       'p.sale_id',
       'o.order_number',
+      'o.bill_book_no',
       'o.status as order_status',
       'o.delivered_at as order_delivered_at',
       'o.returned_at as order_returned_at',
@@ -942,6 +946,7 @@ async function listExpensePaymentRows(shopId, from, to, search, opts = {}) {
       's.sale_number',
       's.status as sale_status',
       'o.order_number',
+      'o.bill_book_no',
       'o.status as order_status',
       'o.delivered_at as order_delivered_at',
       'o.returned_at as order_returned_at',

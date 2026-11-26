@@ -22,6 +22,7 @@ export function mapPendingBillRow(row) {
     id: row.id,
     order_number: row.order_number,
     bill_no: Number(row.bill_no ?? 0),
+    bill_book_no: String(row.bill_book_no || '').trim(),
     customer_name: String(row.customer_name || '').trim(),
     pickup_name: row.pickup_name,
     pickup_number: row.pickup_number,
@@ -65,6 +66,7 @@ export async function listPendingBills(shopId, query) {
     const like = `%${search}%`;
     base.andWhere((b) =>
       b.where('o.order_number', 'like', like)
+        .orWhere('o.bill_book_no', 'like', like)
         .orWhere('c.name', 'like', like)
         .orWhere('o.pickup_number', 'like', like)
         .orWhere('c.address', 'like', like)
@@ -92,13 +94,19 @@ export async function listPendingBills(shopId, query) {
   };
 
   const sortDir = query.sort_dir === 'asc' ? 'asc' : 'desc';
-  const sortColumn = query.sort_by === 'bill_no' ? 'o.bill_no' : 'o.return_date';
+  const sortColumn =
+    query.sort_by === 'bill_no'
+      ? 'o.bill_no'
+      : query.sort_by === 'bill_book_no'
+        ? 'o.bill_book_no'
+        : 'o.return_date';
   const rows = await base
     .clone()
     .select(
       'o.id',
       'o.order_number',
       'o.bill_no',
+      'o.bill_book_no',
       knex.raw("COALESCE(NULLIF(TRIM(c.name), ''), ?) as customer_name", ['']),
       'o.pickup_name',
       'o.pickup_number',

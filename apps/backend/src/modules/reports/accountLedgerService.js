@@ -1,5 +1,6 @@
 import {
   formatPaymentLedgerDetails,
+  getIndiaDateTimeParts,
   normalizeSqlDateToIso,
   resolvePaymentOrderStatus,
 } from '@wrs/shared';
@@ -28,8 +29,19 @@ function dateStr(d) {
   return normalizeSqlDateToIso(d) || '';
 }
 
-function resolveLedgerDateTime(createdAt, fallbackDate) {
-  return serializeInstant(createdAt) || fallbackDate || '';
+/**
+ * Ledger timestamp for a dated entry. The entry/payment date the user picked wins;
+ * `created_at` only supplies the time of day, so editing an entry's date moves it
+ * in the ledger instead of leaving it on the day it was first typed in.
+ */
+export function resolveLedgerDateTime(createdAt, entryDate) {
+  const created = serializeInstant(createdAt);
+  const day = dateStr(entryDate);
+  if (!day) return created || '';
+  const parts = created ? getIndiaDateTimeParts(created) : null;
+  if (!parts) return day;
+  if (`${parts.year}-${parts.month}-${parts.day}` === day) return created;
+  return new Date(`${day}T${parts.hour}:${parts.minute}:${parts.second}+05:30`).toISOString();
 }
 
 function refJv(id) {
@@ -176,6 +188,7 @@ function ledgerRow({
   side,
   date,
   ref_no,
+  bill_book_no = '',
   customer_name,
   details,
   amount,
@@ -188,6 +201,7 @@ function ledgerRow({
     side,
     date: date ?? '',
     ref_no: ref_no || '',
+    bill_book_no: String(bill_book_no || '').trim(),
     customer_name: customer_name || '',
     details: details || '',
     amount: num(amount),
@@ -460,6 +474,7 @@ async function listPaymentLines(shopId, accountId, from, to) {
       'p.order_id',
       'p.sale_id',
       'o.order_number',
+      'o.bill_book_no',
       'o.status as order_status',
       'o.delivered_at as order_delivered_at',
       'o.returned_at as order_returned_at',
@@ -502,6 +517,7 @@ async function listPaymentLines(shopId, accountId, from, to) {
       'p.order_id',
       'p.sale_id',
       'o.order_number',
+      'o.bill_book_no',
       'o.status as order_status',
       'o.delivered_at as order_delivered_at',
       'o.returned_at as order_returned_at',
@@ -548,6 +564,7 @@ async function listPaymentLines(shopId, accountId, from, to) {
         side: 'dr',
         date: resolveLedgerDateTime(r.created_at, r.payment_date),
         ref_no: billNo,
+        bill_book_no: r.bill_book_no,
         customer_name: customerNm,
         details: formatPaymentLedgerDetails({
           orderNumber: r.order_number,
@@ -575,6 +592,7 @@ async function listPaymentLines(shopId, accountId, from, to) {
         side: 'cr',
         date: resolveLedgerDateTime(r.created_at, r.payment_date),
         ref_no: billNo,
+        bill_book_no: r.bill_book_no,
         customer_name: customerNm,
         details: formatPaymentLedgerDetails({
           orderNumber: r.order_number,

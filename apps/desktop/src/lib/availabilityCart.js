@@ -1,4 +1,5 @@
 import { draftsApi } from './api/drafts.js';
+import { cartSelectionTime, nextCartSelectionSeq } from './cartSelectionOrder.js';
 import { validateRentProductQty } from './productAvailability.js';
 
 export const AVAILABILITY_CART_DRAFT_KIND = 'availability_cart';
@@ -13,7 +14,9 @@ export function cartLineSortTime(line) {
 
 /** Newest cart activity first (new lines and recent qty updates). */
 export function sortCartLinesNewestFirst(rows) {
-  return [...(rows || [])].sort((a, b) => cartLineSortTime(b) - cartLineSortTime(a));
+  return [...(rows || [])].sort(
+    (a, b) => cartLineSortTime(b) - cartLineSortTime(a) || cartSelectionTime(b) - cartSelectionTime(a)
+  );
 }
 
 /** @param {object} draft */
@@ -135,6 +138,7 @@ export async function addProductToAvailabilityCart(opts) {
     accessories: [],
     tailor_notes: '',
     tailor_note_image: '',
+    selected_seq: nextCartSelectionSeq(),
   };
   const res = await draftsApi.create({
     kind: AVAILABILITY_CART_DRAFT_KIND,

@@ -29,6 +29,9 @@ const BUILD_HINTS = () => {
 const MIN_CODE_LENGTH = 3;
 const SCAN_INTERVAL_MS = 45;
 const CONTINUOUS_COOLDOWN_MS = 450;
+// The tag scanned last time is often still lying in front of the camera when
+// the scanner is reopened for the next product; don't re-accept it instantly.
+const REPEAT_CODE_GRACE_MS = 1500;
 
 const isPlausibleCode = (text) => {
   if (!text) return false;
@@ -89,6 +92,8 @@ const BarcodeScannerModal = ({
   const pendingRef = useRef({ text: '', hits: 0 });
   const acceptedRef = useRef(false);
   const lastAcceptRef = useRef({ text: '', ts: 0 });
+  const previousOpenCodeRef = useRef('');
+  const openedAtRef = useRef(0);
   const onDetectedRef = useRef(onDetected);
   const selectedDeviceRef = useRef('');
   useEffect(() => {
@@ -148,6 +153,7 @@ const BarcodeScannerModal = ({
       }
 
       acceptedRef.current = true;
+      previousOpenCodeRef.current = text;
       setLastHit(text);
       fireDetected(text);
     };
@@ -157,6 +163,13 @@ const BarcodeScannerModal = ({
       const text = String(raw || '').trim();
       if (!isPlausibleCode(text)) {
         pendingRef.current = { text: '', hits: 0 };
+        return;
+      }
+      if (
+        !continuousScan &&
+        text === previousOpenCodeRef.current &&
+        Date.now() - openedAtRef.current < REPEAT_CODE_GRACE_MS
+      ) {
         return;
       }
       if (pendingRef.current.text === text) pendingRef.current.hits += 1;
@@ -259,6 +272,7 @@ const BarcodeScannerModal = ({
         }
 
         readerRef.current = new BrowserMultiFormatReader(hints);
+        openedAtRef.current = Date.now();
         setStarting(false);
         loop(video);
       } catch (e) {

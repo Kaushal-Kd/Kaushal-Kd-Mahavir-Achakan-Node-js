@@ -40,6 +40,7 @@ const API_PREFIX_MODULES = [
   ['/api/reports/daily-cashbook', 'menu.daily_cashbook'],
   ['/api/reports/product-performance', 'menu.product_performance'],
   ['/api/reports/pending-bills', 'menu.pending_bills'],
+  ['/api/reports/bill-book-numbers', 'menu.delivery'],
   ['/api/reports/income-expense', 'menu.income_expense'],
   ['/api/reports/account-ledger', 'menu.account_ledger'],
   ['/api/reports/trial-balance', 'menu.trial_balance'],

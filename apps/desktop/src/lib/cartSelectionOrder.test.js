@@ -26,3 +26,13 @@ test('same timestamp keeps the earlier-added line first', () => {
     ['first', 'second']
   );
 });
+
+test('lines saved in the same second keep the order they were picked', () => {
+  const sameSecond = '2026-11-26T10:00:00.000Z';
+  const rows = [
+    { id: 'c', created_at: sameSecond, selected_seq: 1764151200300 },
+    { id: 'a', created_at: sameSecond, selected_seq: 1764151200100 },
+    { id: 'b', created_at: sameSecond, selected_seq: 1764151200200 },
+  ];
+  assert.deepEqual(sortCartLinesBySelectionOrder(rows).map((r) => r.id), ['a', 'b', 'c']);
+});

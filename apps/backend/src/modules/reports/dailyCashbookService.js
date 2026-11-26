@@ -59,6 +59,7 @@ function paymentStatusForRow(r) {
 
 function cashbookLine({
   ref_no,
+  bill_book_no,
   customer_name,
   details,
   amount,
@@ -70,6 +71,7 @@ function cashbookLine({
 }) {
   return {
     ref_no: ref_no || '',
+    bill_book_no: String(bill_book_no || '').trim(),
     customer_name: customer_name || '',
     details: details || '',
     amount: num(amount),
@@ -291,6 +293,7 @@ export async function getDailyCashbookAccountLines(shopId, query) {
     'p.payment_date',
     'p.created_at',
     'o.order_number',
+    'o.bill_book_no',
     'o.status as order_status',
     'o.delivered_at as order_delivered_at',
     'o.returned_at as order_returned_at',
@@ -337,6 +340,7 @@ export async function getDailyCashbookAccountLines(shopId, query) {
       'p.payment_date',
       'p.created_at',
       'o.order_number',
+      'o.bill_book_no',
       'o.status as order_status',
       'o.delivered_at as order_delivered_at',
       'o.returned_at as order_returned_at',
@@ -402,6 +406,7 @@ export async function getDailyCashbookAccountLines(shopId, query) {
     incomeRaw.push(
       cashbookLine({
         ref_no: billNo,
+        bill_book_no: r.bill_book_no,
         customer_name: String(r.ledger_customer_name || '').trim(),
         details: formatPaymentLedgerDetails({
           orderNumber: r.order_number,
@@ -442,6 +447,7 @@ export async function getDailyCashbookAccountLines(shopId, query) {
     expenseRaw.push(
       cashbookLine({
         ref_no: billNo,
+        bill_book_no: r.bill_book_no,
         customer_name: String(r.ledger_customer_name || '').trim(),
         details: formatPaymentLedgerDetails({
           orderNumber: r.order_number,

@@ -7,6 +7,7 @@ import {
   hasPermission,
   MODULES,
   ORDER_STATUS_LABELS,
+  orderReferencesFromRow,
 } from '@wrs/shared';
 import { Printer, XCircle, ArrowLeft, MessageCircle, Pencil } from 'lucide-react';
 import PropTypes from 'prop-types';
@@ -843,7 +844,17 @@ const ProcessOrder = () => {
                 <SummaryRow label="Contact name 2" value={contactSummary.contact2Name} />
                 <SummaryRow label="Contact No.2" value={contactSummary.contactNo2} />
                 <SummaryRow label="Address" value={contactSummary.address} />
-                <SummaryRow label="Reference Name" value={order.reference_name || '—'} />
+                {(() => {
+                  const refs = orderReferencesFromRow(order);
+                  if (refs.length === 0) return <SummaryRow label="Reference" value="—" />;
+                  return refs.map((ref, i) => (
+                    <SummaryRow
+                      key={`ref-${i}`}
+                      label={refs.length > 1 ? `Reference ${i + 1}` : 'Reference'}
+                      value={[ref.name, ref.number].filter(Boolean).join(' · ') || '—'}
+                    />
+                  ));
+                })()}
                 <SummaryRow label="Bill Book No." value={order.bill_book_no || '—'} />
               </div>
             </section>

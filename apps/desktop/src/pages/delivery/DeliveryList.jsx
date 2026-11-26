@@ -11,6 +11,7 @@ import {
   toLocalISODate,
 } from '@wrs/shared';
 import {
+  BookOpen,
   ClipboardCheck,
   Download,
   FileText,
@@ -18,7 +19,6 @@ import {
   Printer,
   ScrollText,
   Search,
-  Settings,
   Truck,
   Wallet,
 } from 'lucide-react';
@@ -31,6 +31,7 @@ import NextBookingColumnCell from '../../components/booking/NextBookingColumnCel
 import BookingLogsModal from '../../components/booking/BookingLogsModal.jsx';
 import HandoverTimesModal from '../../components/booking/HandoverTimesModal.jsx';
 import CompactOrderFilters from '../../components/list/CompactOrderFilters.jsx';
+import BillBookPrintModal from '../../components/reports/BillBookPrintModal.jsx';
 import ListPdfToolbarButtons from '../../components/reports/ListPdfToolbarButtons.jsx';
 import Badge from '../../components/ui/Badge.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -55,10 +56,7 @@ import { ordersApi } from '../../lib/api/orders.js';
 import { getRowStageSelectOptions, isCompletedHandoverStage, stageFromOrderStatus } from '../../lib/orderListStage.js';
 import { buildOrdersListSortParam, ORDER_LIST_SORT_FIELDS } from '../../lib/listOrderSort.js';
 import { DEFAULT_TABLE_PER_PAGE } from '../../lib/tablePerPage.js';
-import {
-  CRM_LIST_PDF_EXPORT_DEFAULT_HIDDEN,
-  DELIVERY_PDF_EXPORT_COLUMNS,
-} from '../../lib/crmListPdfExportColumns.js';
+import { buildDeliveryPdfColumnsFromView } from '../../lib/deliveryPdfColumns.js';
 import {
   expandOrdersToProductWiseRows,
   filterProductWiseRows,
@@ -189,6 +187,7 @@ const DeliveryList = () => {
   const [printLoadingId, setPrintLoadingId] = useState(null);
   const [productWise, setProductWise] = useState(false);
   const [printSlip, setPrintSlip] = useState(false);
+  const [billBookPrintOpen, setBillBookPrintOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(DEFAULT_TABLE_PER_PAGE);
@@ -685,13 +684,12 @@ const DeliveryList = () => {
     defaultHidden: DELIVERY_LIST_DEFAULT_HIDDEN,
   });
 
-  const {
-    visibleColumns: pdfExportColumns,
-    pickerProps: pdfPickerProps,
-    hiddenKeys: pdfHiddenKeys,
-  } = useDataTableColumns('delivery-pdf-export', DELIVERY_PDF_EXPORT_COLUMNS, {
-    defaultHidden: CRM_LIST_PDF_EXPORT_DEFAULT_HIDDEN,
-  });
+  // The PDF prints exactly the columns ticked on screen (same order).
+  const deliveryPdfLayout = useMemo(
+    () => buildDeliveryPdfColumnsFromView(visibleColumns),
+    [visibleColumns]
+  );
+  const pdfExportColumns = deliveryPdfLayout.columns;
 
   const buildListTablePdfMeta = (rowCount) => {
     const statusLabel =
@@ -701,6 +699,7 @@ const DeliveryList = () => {
     return {
       pdfColumns: pdfExportColumns,
       pdfOptions: {
+        orientation: deliveryPdfLayout.orientation,
         title: 'Delivery / Handover',
         subtitle: `Pickup ${pickupFrom || '—'} to ${pickupTo || '—'} · ${statusLabel} · ${
           productWise ? (productLineCount ?? rowCount) : rowCount
@@ -711,7 +710,7 @@ const DeliveryList = () => {
   };
 
   const loadDeliveryPdfRows = async () => {
-    const wantsLines = !pdfHiddenKeys.includes('line_details');
+    const wantsLines = pdfExportColumns.some((c) => c.key === 'line_details');
     if (!wantsLines) return sortedRows;
     if (
       sortedRows.every(
@@ -733,7 +732,7 @@ const DeliveryList = () => {
       return;
     }
     if (!pdfExportColumns.length) {
-      toast.warning('Select at least one PDF column');
+      toast.warning('Select at least one printable column under Columns');
       return;
     }
     setExportBusy(true);
@@ -855,21 +854,20 @@ const DeliveryList = () => {
           Print slip
         </label>
         <TableColumnPicker {...pickerProps} />
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={BookOpen}
+          onClick={() => setBillBookPrintOpen(true)}
+          title="Date-wise bill book numbers — print or PDF"
+        >
+          Bill book
+        </Button>
         <ListPdfToolbarButtons
           busy={exportBusy}
           disabled={isLoading || sortedRows.length === 0}
           onPrint={handlePrint}
           onExport={exportPdf}
-          trailing={
-            <TableColumnPicker
-              {...pdfPickerProps}
-              icon={Settings}
-              iconOnly
-              label="PDF columns"
-              title="PDF columns"
-              menuAlign="end"
-            />
-          }
         />
       </div>
 
@@ -980,6 +978,12 @@ const DeliveryList = () => {
             setSettlementOrderId(orderId);
           }
         }}
+      />
+      <BillBookPrintModal
+        isOpen={billBookPrintOpen}
+        onClose={() => setBillBookPrintOpen(false)}
+        defaultFrom={pickupFrom || ''}
+        defaultTo={pickupTo || ''}
       />
       <TransactionsModal
         isOpen={Boolean(transactionsOrderId)}

@@ -6,6 +6,7 @@ import {
   cashReconciliationQuerySchema,
   incomeExpenseQuerySchema,
   pendingBillsQuerySchema,
+  billBookNumbersQuerySchema,
   productHistoryQuerySchema,
   productPerformanceQuerySchema,
   salesmanReportQuerySchema,
@@ -19,6 +20,7 @@ import knex from '../../db/knex.js';
 import { validate } from '../../utils/validate.js';
 
 import { getAccountLedgerReport } from './accountLedgerService.js';
+import { listBillBookNumbers } from './billBookNumbersService.js';
 import { getDailyCashbookAccountLines, getDailyCashbookReport } from './dailyCashbookService.js';
 import { createCashReconciliation, listCashReconciliations } from './cashReconciliationService.js';
 import { verifyShopAdminPassword } from '../../utils/shopAdmin.js';
@@ -194,6 +196,13 @@ export default async function reportRoutes(fastify) {
     const query = validate(pendingBillsQuerySchema, request.query || {});
     const data = await listPendingBills(request.shopId, query);
     return { ok: true, data };
+  });
+
+  /** Paper bill-book numbers by delivery/booking date — Delivery "Bill book print". */
+  fastify.get('/bill-book-numbers', async (request) => {
+    const query = validate(billBookNumbersQuerySchema, request.query || {});
+    const rows = await listBillBookNumbers(request.shopId, query);
+    return { ok: true, data: { rows } };
   });
 
   /** Ledger + booking payments: income vs expense with cash/bank summary. */

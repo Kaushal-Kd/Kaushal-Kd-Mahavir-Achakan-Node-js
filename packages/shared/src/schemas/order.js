@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { bookingEditSettlementSchema } from './bookingEditSettlement.js';
 
 import { normalizeTime12, TIME_12H_REGEX } from '../utils/date.js';
+import { MAX_ORDER_REFERENCES } from '../utils/orderReferences.js';
 import { REGEX, normalizePhone } from '../utils/validators.js';
 
 const optionalIndianPhoneField = z.union([
@@ -20,6 +21,15 @@ const time12Schema = z.preprocess(
   (value) => normalizeTime12(value),
   z.string().regex(TIME_12H_REGEX, 'Invalid time (use h:mm AM/PM)').nullable().optional()
 );
+
+const orderReferencesSchema = z
+  .array(
+    z.object({
+      name: z.string().trim().max(120).optional().default(''),
+      number: z.string().trim().max(30).optional().default(''),
+    })
+  )
+  .max(MAX_ORDER_REFERENCES);
 
 export const orderItemSchema = z.object({
   id: z.string().uuid().optional(),
@@ -68,6 +78,7 @@ export const orderSchema = z.object({
   return_time: time12Schema,
   sales_person_id: z.string().uuid().optional().nullable(),
   reference_name: z.string().trim().max(200).optional().nullable(),
+  references: orderReferencesSchema.optional(),
   bill_book_no: z.string().trim().max(50).optional().nullable(),
   pickup_name: z.string().trim().max(200).optional().nullable(),
   pickup_number: pickupNumberSchema.optional().nullable(),
@@ -170,6 +181,7 @@ export const createOrderInputSchema = z.object({
   return_time: time12Schema,
   sales_person_id: z.string().uuid().optional().nullable(),
   reference_name: z.string().trim().max(200).optional().nullable(),
+  references: orderReferencesSchema.optional(),
   bill_book_no: z.string().trim().max(50).optional().nullable(),
   pickup_name: z.string().trim().max(200).optional().nullable(),
   pickup_number: pickupNumberSchema.optional().nullable(),

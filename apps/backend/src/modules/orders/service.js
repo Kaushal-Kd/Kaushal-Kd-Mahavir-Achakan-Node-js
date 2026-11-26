@@ -20,6 +20,8 @@ import {
   toLocalISODate,
   today as todayDate,
   orderChecklistCommandSchema,
+  normalizeOrderReferences,
+  summarizeOrderReferences,
 } from '@wrs/shared';
 import { v4 as uuid } from 'uuid';
 
@@ -1732,7 +1734,7 @@ export async function createOrder(shopId, data, userId) {
       delivery_time: nullIfEmpty(normalizeTime12(data.delivery_time)),
       return_time: nullIfEmpty(normalizeTime12(data.return_time)),
       sales_person_id: data.sales_person_id || userId || null,
-      reference_name: data.reference_name || null,
+      ...orderReferenceColumns(data),
       bill_book_no: data.bill_book_no || null,
       pickup_name: data.pickup_name || null,
       pickup_number: data.pickup_number || null,
@@ -2305,7 +2307,7 @@ export async function updateOrder(shopId, orderId, data, userId) {
         delivery_time: nullIfEmpty(normalizeTime12(data.delivery_time)),
         return_time: nullIfEmpty(normalizeTime12(data.return_time)),
         sales_person_id: data.sales_person_id || null,
-        reference_name: data.reference_name || null,
+        ...orderReferenceColumns(data),
         bill_book_no: data.bill_book_no || null,
         pickup_name: data.pickup_name || null,
         pickup_number: data.pickup_number || null,
@@ -4771,6 +4773,21 @@ function canBulkStageTransition(field, nextValue, flags, itemType = 'item') {
   if (field === 'delivered') return !!flags.prepared;
   if (field === 'received') return !!flags.delivered;
   return true;
+}
+
+/**
+ * `references` (list of name + number) wins when sent; older clients that only
+ * send `reference_name` keep working and clear the structured list.
+ */
+export function orderReferenceColumns(data) {
+  if (Array.isArray(data?.references)) {
+    const list = normalizeOrderReferences(data.references);
+    return {
+      reference_name: summarizeOrderReferences(list) || null,
+      reference_details: list.length ? JSON.stringify(list) : null,
+    };
+  }
+  return { reference_name: data?.reference_name || null, reference_details: null };
 }
 
 function nullIfEmpty(v) {

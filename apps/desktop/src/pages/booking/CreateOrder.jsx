@@ -26,6 +26,8 @@ import {
   MODULES,
   hasPermission,
   toLocalISODate,
+  normalizeOrderReferences,
+  orderReferencesFromRow,
 } from '@wrs/shared';
 import clsx from 'clsx';
 import {
@@ -56,6 +58,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import BarcodeScannerModal from '../../components/ui/BarcodeScannerModal.jsx';
 import AccountSelectWithQr from '../../components/accounts/AccountSelectWithQr.jsx';
 import EditableAdvanceAmountField from '../../components/booking/EditableAdvanceAmountField.jsx';
+import ReferenceListEditor, { EMPTY_REFERENCE } from '../../components/booking/ReferenceListEditor.jsx';
 import Badge from '../../components/ui/Badge.jsx';
 import Button from '../../components/ui/Button.jsx';
 import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
@@ -442,8 +445,9 @@ const CreateOrder = ({ mode, orderId }) => {
     []
   );
   const [bookingDateTime, setBookingDateTime] = useState(() => nowDatetimeLocal());
-  const [pickupDate, setPickupDate] = useState(todayISO);
-  const [returnDate, setReturnDate] = useState(addDaysISO(todayISO, 3));
+  // Delivery date is asked from the customer every time, so a new booking starts blank.
+  const [pickupDate, setPickupDate] = useState('');
+  const [returnDate, setReturnDate] = useState('');
   const [pickupTime, setPickupTime] = useState(FALLBACK_DEFAULT_DELIVERY_TIME);
   const [returnTime, setReturnTime] = useState(FALLBACK_DEFAULT_RETURN_TIME);
   const [deposit, setDeposit] = useState(0);
@@ -462,7 +466,7 @@ const CreateOrder = ({ mode, orderId }) => {
   const [gstEnabled, setGstEnabled] = useState(false);
   const [gstDefaultRate, setGstDefaultRate] = useState(0);
   const [taxMode, setTaxMode] = useState('exclusive');
-  const [referenceName, setReferenceName] = useState('');
+  const [references, setReferences] = useState([{ ...EMPTY_REFERENCE }]);
   const [billBookNo, setBillBookNo] = useState('');
   const [nextBookingGapDaysInput, setNextBookingGapDaysInput] = useState('');
   const [previousBookingGapDaysInput, setPreviousBookingGapDaysInput] = useState('');
@@ -556,6 +560,8 @@ const CreateOrder = ({ mode, orderId }) => {
   const visualProductFileRef = useRef(null);
   const addingProductLineRef = useRef(false);
   const [addingProductLine, setAddingProductLine] = useState(false);
+  // Accessory scanned on the main code box, waiting for staff to pick its product.
+  const [scannedAccessoryTarget, setScannedAccessoryTarget] = useState(null);
   const [productDropdownPos, setProductDropdownPos] = useState(null);
   const hasProductLookup = productQuery.trim().length >= 1 || visualProductIds.length > 0;
 
@@ -1581,7 +1587,7 @@ const CreateOrder = ({ mode, orderId }) => {
       igstBill,
       gstEnabled,
       taxMode,
-      referenceName,
+      references,
       billBookNo,
       nextBookingGapDaysInput,
       previousBookingGapDaysInput,
@@ -1615,7 +1621,7 @@ const CreateOrder = ({ mode, orderId }) => {
     igstBill,
     gstEnabled,
     taxMode,
-    referenceName,
+    references,
     billBookNo,
     nextBookingGapDaysInput,
     previousBookingGapDaysInput,
@@ -1679,13 +1685,8 @@ const CreateOrder = ({ mode, orderId }) => {
         setBookingDateTime(toDatetimeLocalValue(legacyDate, currentTime) || nowDatetimeLocal());
       }
     }
-    setPickupDate(String(snap.pickupDate || snap.pickup_date || todayISO).slice(0, 10));
-    setReturnDate(
-      String(snap.returnDate || snap.return_date || addDaysISO(todayISO, returnOffsetDays)).slice(
-        0,
-        10
-      )
-    );
+    setPickupDate(String(snap.pickupDate || snap.pickup_date || '').slice(0, 10));
+    setReturnDate(String(snap.returnDate || snap.return_date || '').slice(0, 10));
     setPickupTime(
       snap.pickupTime || snap.pickup_time || snap.delivery_time || defaultBookingTimes.delivery
     );
@@ -1706,7 +1707,11 @@ const CreateOrder = ({ mode, orderId }) => {
     setIgstBill(!!(snap.igstBill ?? snap.igst_bill));
     setGstEnabled((snap.gstEnabled ?? snap.gst_enabled) === true);
     setTaxMode((snap.taxMode || snap.tax_mode) === 'inclusive' ? 'inclusive' : 'exclusive');
-    setReferenceName(String(snap.referenceName ?? snap.reference_name ?? ''));
+    setReferences(
+      Array.isArray(snap.references) && snap.references.length
+        ? snap.references
+        : orderReferencesFromRow({ reference_name: snap.referenceName ?? snap.reference_name })
+    );
     setBillBookNo(String(snap.billBookNo ?? snap.bill_book_no ?? ''));
     const gapRaw = snap.nextBookingGapDaysInput ?? snap.next_booking_gap_days;
     setNextBookingGapDaysInput(
@@ -1751,8 +1756,8 @@ const CreateOrder = ({ mode, orderId }) => {
       customerQuery: '',
       lines: [],
       bookingDateTime: nowDatetimeLocal(),
-      pickupDate: todayISO,
-      returnDate: addDaysISO(todayISO, returnOffsetDays),
+      pickupDate: '',
+      returnDate: '',
       pickupTime: defaultBookingTimes.delivery,
       returnTime: defaultBookingTimes.return,
       deposit: 0,
@@ -1768,7 +1773,7 @@ const CreateOrder = ({ mode, orderId }) => {
       igstBill: false,
       gstEnabled: false,
       taxMode: 'exclusive',
-      referenceName: '',
+      references: [],
       billBookNo: '',
       nextBookingGapDaysInput: '',
       previousBookingGapDaysInput: '',
@@ -2366,6 +2371,75 @@ const CreateOrder = ({ mode, orderId }) => {
     const targetLineId = lastProductLine ? lastProductLine.line_id : ACCESSORY_ONLY_MODAL_LINE_ID;
     setAccessoryModalRemarks(resolveAccessoryModalRemarksSeed(lines, targetLineId, 'all'));
     setAddAccessoryForLineId(targetLineId);
+  };
+
+  const askProductForScannedAccessory = appSettings.isYes('ACCESSORY_SCAN_ASK_PRODUCT', 'No');
+
+  /** Accessory whose code is exactly what the barcode scanner typed, or null. */
+  const findAccessoryByScannedCode = async (code) => {
+    const typed = String(code || '').trim().toLowerCase();
+    if (!typed) return null;
+    const res = await accessoriesApi.list({
+      search: code,
+      per_page: 20,
+      include_active_count: '1',
+      ...(pickupDate && returnDate ? { from: pickupDate, to: returnDate } : {}),
+      ...(isEditMode && orderId ? { exclude_order_id: orderId } : {}),
+    });
+    const rows = res?.data || [];
+    return rows.find((a) => String(a.code || '').trim().toLowerCase() === typed) || null;
+  };
+
+  const bookingProductLines = lines.filter(
+    (l) => l.line_kind !== 'standalone_accessory' && l.product_id
+  );
+
+  /** Add a scanned accessory straight onto a product (or as its own line when none). */
+  const addScannedAccessory = (accessory, lineId) => {
+    const pick = {
+      type: accessoryDefaultType(accessory),
+      accessory_order_status: accessoryDefaultOrderStatus(accessory),
+    };
+    const target = lineId ? { lineId, mode: 'line' } : { lineId: ACCESSORY_ONLY_MODAL_LINE_ID, mode: 'all' };
+    const result = mergeManualAccessoryIntoLines(lines, accessory, pick, '', target);
+    if (!result.added) return false;
+    setLines(result.lines);
+    const productIndex = bookingProductLines.findIndex((l) => l.line_id === lineId);
+    const productLine = bookingProductLines[productIndex];
+    toast.success(
+      productLine
+        ? `${accessory.name} added to Product ${productIndex + 1} (${productLine.code_snapshot || productLine.name_snapshot || ''})`
+        : `${accessory.name} added`
+    );
+    return true;
+  };
+
+  /**
+   * A scanned code that is an accessory, not a product: Auto adds it to the last
+   * product added; with "ask which product" on, staff choose the product.
+   * @returns {Promise<boolean>} true when the code was an accessory
+   */
+  const handleScannedAccessoryCode = async (code, { forLineId = '' } = {}) => {
+    const accessory = await findAccessoryByScannedCode(code);
+    if (!accessory) return false;
+    if (!pickupDate || !returnDate) {
+      toast.warning('Select delivery and return dates first');
+      return true;
+    }
+    if (forLineId) {
+      addScannedAccessory(accessory, forLineId === ACCESSORY_ONLY_MODAL_LINE_ID ? '' : forLineId);
+      return true;
+    }
+    if (bookingProductLines.length === 0) {
+      addScannedAccessory(accessory, '');
+      return true;
+    }
+    if (askProductForScannedAccessory && bookingProductLines.length > 1) {
+      setScannedAccessoryTarget(accessory);
+      return true;
+    }
+    addScannedAccessory(accessory, bookingProductLines[bookingProductLines.length - 1].line_id);
+    return true;
   };
 
   const handleAddProductLine = async () => {
@@ -3114,8 +3188,11 @@ const CreateOrder = ({ mode, orderId }) => {
     });
   };
 
-  const mergeManualAccessoryIntoLines = (prev, accessory, overrides, remarkSnap) => {
-    if (!addAccessoryForLineId) return { lines: prev, added: 0 };
+  const mergeManualAccessoryIntoLines = (prev, accessory, overrides, remarkSnap, target = {}) => {
+    // `target` lets a scan add straight to a product without the accessory modal open.
+    const targetLineId = target.lineId ?? addAccessoryForLineId;
+    const targetMode = target.mode ?? accessoryModalMode;
+    if (!targetLineId) return { lines: prev, added: 0 };
 
     const mergedRemarks = String(
       overrides.remarks !== undefined && overrides.remarks !== null ? overrides.remarks : remarkSnap
@@ -3147,7 +3224,7 @@ const CreateOrder = ({ mode, orderId }) => {
       type
     );
 
-    if (accessoryModalMode === 'all') {
+    if (targetMode === 'all') {
       const categoryNameFallback = String(
         accessory.category_name ||
           accessory.category_label ||
@@ -3216,7 +3293,7 @@ const CreateOrder = ({ mode, orderId }) => {
 
     let productAdded = false;
     const mapped = prev.map((line) => {
-      if (line.line_id !== addAccessoryForLineId) return line;
+      if (line.line_id !== targetLineId) return line;
       const existing = (line.accessories || []).find((a) => a.accessory_id === accessory.id);
       if (existing) {
         const nextQty = existing.selected ? Number(existing.qty || 1) + 1 : 1;
@@ -3821,7 +3898,7 @@ const CreateOrder = ({ mode, orderId }) => {
         return_date: returnDate || null,
         delivery_time: normalizeTime12(pickupTime) || defaultBookingTimes.delivery,
         return_time: normalizeTime12(returnTime) || defaultBookingTimes.return,
-        reference_name: referenceName || null,
+        references: normalizeOrderReferences(references),
         bill_book_no: billBookNo.trim() || null,
         pickup_name: contactNo2SameAsPhone1
           ? customerName || null
@@ -4316,7 +4393,10 @@ const CreateOrder = ({ mode, orderId }) => {
     setReturnDate(loadedReturn);
     setPickupTime(formatOrderTime12(order.delivery_time) || defaultBookingTimes.delivery);
     setReturnTime(formatOrderTime12(order.return_time) || defaultBookingTimes.return);
-    setReferenceName(order.reference_name || '');
+    {
+      const saved = orderReferencesFromRow(order);
+      setReferences(saved.length ? saved : [{ ...EMPTY_REFERENCE }]);
+    }
     setBillBookNo(order.bill_book_no || '');
     setWhatsappSource('phone1');
     setWhatsappManual('');
@@ -5091,13 +5171,29 @@ const CreateOrder = ({ mode, orderId }) => {
                   syncProductDropdownPos();
                 }}
                 onBlur={() => window.setTimeout(() => setProductOpen(false), 120)}
-                onKeyDown={(e) => {
+                onKeyDown={async (e) => {
                   if (e.key === 'Enter') {
                     if (addAccessoryForLineId) {
                       e.preventDefault();
                       return;
                     }
                     e.preventDefault();
+                    const typedCode = productQuery.trim();
+                    const exactProduct = productMatches.some(
+                      (p) => String(p.code || '').trim().toLowerCase() === typedCode.toLowerCase()
+                    );
+                    // A scanned accessory label goes onto a product instead of the product search.
+                    if (!exactProduct && typedCode) {
+                      try {
+                        if (await handleScannedAccessoryCode(typedCode)) {
+                          setProductQuery('');
+                          setProductOpen(false);
+                          return;
+                        }
+                      } catch {
+                        /* fall through to the product search */
+                      }
+                    }
                     const firstAvailable = selectableProductMatches.find((p) =>
                       isProductBookableForSelection(p, lineQty)
                     );
@@ -6172,11 +6268,9 @@ const CreateOrder = ({ mode, orderId }) => {
               />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-              <Input
-                label="Reference Name"
-                value={referenceName}
-                onChange={(e) => setReferenceName(e.target.value)}
-              />
+              <div className="md:col-span-3">
+                <ReferenceListEditor value={references} onChange={setReferences} />
+              </div>
               <div>
                 <div className="group/tooltip relative mb-1 inline-flex min-w-0 max-w-full flex-wrap items-center gap-1">
                   <label className="label mb-0 shrink-0" htmlFor="next-booking-gap-days">
@@ -6939,6 +7033,28 @@ const CreateOrder = ({ mode, orderId }) => {
                         setAccessorySearch(e.target.value);
                         if (accessoryScan) setAccessoryScan(null);
                       }}
+                      onKeyDown={async (e) => {
+                        if (e.key !== 'Enter') return;
+                        // Barcode scanner: an exact accessory code is added at once, no tick + Add.
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const code = accessorySearch.trim();
+                        if (!code) return;
+                        try {
+                          const done = await handleScannedAccessoryCode(code, {
+                            forLineId:
+                              accessoryModalMode === 'all'
+                                ? ACCESSORY_ONLY_MODAL_LINE_ID
+                                : addAccessoryForLineId,
+                          });
+                          if (done) {
+                            setAccessorySearch('');
+                            accessorySearchInputRef.current?.focus();
+                          }
+                        } catch (err) {
+                          toast.error(err?.message || 'Could not add the scanned accessory');
+                        }
+                      }}
                     />
                   </div>
                   <AccessoryScanButton
@@ -7102,13 +7218,46 @@ const CreateOrder = ({ mode, orderId }) => {
         />
       ) : null}
 
+      <Modal
+        isOpen={!!scannedAccessoryTarget}
+        onClose={() => setScannedAccessoryTarget(null)}
+        size="sm"
+        title={`Add ${scannedAccessoryTarget?.name || 'accessory'} to which product?`}
+      >
+        <div className="space-y-1.5">
+          {bookingProductLines.map((line, index) => (
+            <button
+              key={line.line_id}
+              type="button"
+              className="w-full rounded-md border border-gray-200 px-3 py-2 text-left text-sm hover:border-brand hover:bg-brand-light/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              onClick={() => {
+                const accessory = scannedAccessoryTarget;
+                setScannedAccessoryTarget(null);
+                if (accessory) addScannedAccessory(accessory, line.line_id);
+                productSearchInputRef.current?.focus();
+              }}
+            >
+              <span className="font-semibold text-gray-900">Product {index + 1}: </span>
+              <span className="text-gray-800">
+                {[line.code_snapshot, line.name_snapshot].filter(Boolean).join(' - ') || '—'}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Modal>
+
       <BarcodeScannerModal
         isOpen={scannerOpen}
         onClose={() => setScannerOpen(false)}
-        onDetected={(scanned) => {
+        onDetected={async (scanned) => {
           const code = String(scanned || '').trim();
           if (!code) return;
           setScannerOpen(false);
+          try {
+            if (await handleScannedAccessoryCode(code)) return;
+          } catch {
+            /* treat as a product code */
+          }
           setVisualProductIds([]);
           setProductQuery(code);
           setSelectedProduct(null);

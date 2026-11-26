@@ -35,6 +35,7 @@ import { formatFinancialRecordDateTime } from '../../lib/listTimestampColumns.js
 const COLUMN_DEFS = [
   { key: 'date', header: 'Date & Time', width: '120px' },
   { key: 'bill_no', header: 'Bill No', width: '108px' },
+  { key: 'bill_book_no', header: 'Bill Book No', width: '90px' },
   { key: 'name', header: 'Name' },
   { key: 'details', header: 'Details' },
   { key: 'payment_account', header: 'Payment' },

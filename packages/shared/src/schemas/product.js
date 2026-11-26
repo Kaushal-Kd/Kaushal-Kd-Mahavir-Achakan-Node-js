@@ -220,6 +220,17 @@ export const salesmanReportQuerySchema = z
     }
   });
 
+/** GET /reports/bill-book-numbers — paper bill-book numbers in a date window. */
+export const billBookNumbersQuerySchema = z.object({
+  from: z.string().date(),
+  to: z.string().date(),
+  date_field: z.enum(['pickup_date', 'booking_date']).optional().default('pickup_date'),
+  include_cancelled: z.preprocess(
+    (v) => v === true || v === '1' || v === 'true',
+    z.boolean().optional().default(false)
+  ),
+});
+
 /** GET /reports/pending-bills — optional return_date window via from/to */
 export const pendingBillsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).optional().default(1),
@@ -232,7 +243,7 @@ export const pendingBillsQuerySchema = z.object({
   }, z.string().min(1).max(120).optional()),
   from: isoDate,
   to: isoDate,
-  sort_by: z.enum(['bill_no', 'return_date']).optional().default('return_date'),
+  sort_by: z.enum(['bill_no', 'bill_book_no', 'return_date']).optional().default('return_date'),
   sort_dir: z.enum(['asc', 'desc']).optional().default('desc'),
 });
 

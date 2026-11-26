@@ -164,6 +164,7 @@ const CheckAvailability = () => {
 
   const [codeOpen, setCodeOpen] = useState(false);
   const [codeHighlight, setCodeHighlight] = useState(0);
+  const codeNavigatedRef = useRef(false);
   const [scannerOpen, setScannerOpen] = useState(false);
 
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -837,6 +838,7 @@ const CheckAvailability = () => {
                           setCode(e.target.value);
                           setCodeOpen(true);
                           setCodeHighlight(0);
+                          codeNavigatedRef.current = false;
                           setCheckResult(null);
                           setRelatedRows([]);
                         }}
@@ -848,17 +850,32 @@ const CheckAvailability = () => {
                         onKeyDown={(e) => {
                           if (e.key === 'ArrowDown') {
                             e.preventDefault();
+                            codeNavigatedRef.current = true;
                             setCodeOpen(true);
                             setCodeHighlight((h) =>
                               Math.min(h + 1, Math.max(productMatches.length - 1, 0))
                             );
                           } else if (e.key === 'ArrowUp') {
                             e.preventDefault();
+                            codeNavigatedRef.current = true;
                             setCodeHighlight((h) => Math.max(h - 1, 0));
                           } else if (e.key === 'Enter') {
-                            if (codeOpen && productMatches[codeHighlight]) {
-                              pickProductCode(productMatches[codeHighlight]);
+                            // A barcode gun types the code and presses Enter faster than the
+                            // suggestion list refreshes, so only take a suggestion that matches
+                            // what was typed (or one the user arrowed to) — never a stale row.
+                            const typed = code.trim();
+                            const exact = productMatches.find((p) => productMatchesCodeInput(p, typed));
+                            const highlighted = productMatches[codeHighlight];
+                            const listIsFresh =
+                              !productSearchQuery.isFetching && !pairSuggestionQuery.isFetching;
+                            if (codeOpen && codeNavigatedRef.current && highlighted) {
+                              pickProductCode(highlighted);
+                            } else if (codeOpen && exact) {
+                              pickProductCode(exact);
+                            } else if (codeOpen && listIsFresh && highlighted && productSearchQuery.data) {
+                              pickProductCode(highlighted);
                             } else {
+                              setCodeOpen(false);
                               handleCheck();
                             }
                           } else if (e.key === 'Escape') {

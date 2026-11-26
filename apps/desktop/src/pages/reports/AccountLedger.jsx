@@ -27,6 +27,7 @@ import {
 const LEDGER_COLUMNS = [
   { key: 'date', header: 'Date & Time', width: '120px' },
   { key: 'ref_no', header: 'Bill number', width: '100px' },
+  { key: 'bill_book_no', header: 'Bill Book No', width: '90px' },
   { key: 'customer_name', header: 'Customer name' },
   { key: 'details', header: 'Details' },
   { key: 'amount', header: 'Amount', align: 'right', width: '112px' },

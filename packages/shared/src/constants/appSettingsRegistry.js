@@ -38,6 +38,13 @@ export const APP_SETTINGS_REGISTRY = [
     group: 'availability',
   },
   {
+    key: 'ACCESSORY_SCAN_ASK_PRODUCT',
+    name: 'Accessory scan in booking: ask which product to add it to (No = add to the last added product automatically).',
+    type: APP_SETTING_TYPES.YES_NO,
+    defaultValue: 'No',
+    group: 'booking',
+  },
+  {
     key: 'AUTO_SELECT_RETURN_DATE_DAYS',
     name: 'Default rental length in days (return date auto-fills; staff can pick any other dates).',
     type: APP_SETTING_TYPES.NUMBER,
