@@ -1,4 +1,4 @@
-import { MAX_ORDER_REFERENCES } from '@wrs/shared';
+import { MAX_ORDER_REFERENCES, phoneInputDigits } from '@wrs/shared';
 import { Plus, X } from 'lucide-react';
 import PropTypes from 'prop-types';
 
@@ -23,31 +23,46 @@ const ReferenceListEditor = ({ value, onChange }) => {
   const add = () => onChange([...rows, { ...EMPTY_REFERENCE }]);
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-2">
+        <span className="label mb-0 w-52">Reference Name</span>
+        <span className="label mb-0 w-36">Reference Number</span>
+      </div>
       {rows.map((row, index) => {
         const n = rows.length > 1 ? ` ${index + 1}` : '';
         return (
-          <div key={index} className="flex items-end gap-2">
-            <Input
-              className="flex-1 min-w-0"
-              label={`Reference Name${n}`}
-              value={row.name}
-              onChange={(e) => update(index, { name: e.target.value })}
-            />
-            <Input
-              className="w-40 shrink-0"
-              label={`Reference Number${n}`}
-              type="tel"
-              value={row.number}
-              onChange={(e) => update(index, { number: e.target.value })}
-            />
+          <div key={index} className="flex items-center gap-2">
+            <div className="w-52 shrink-0">
+              <Input
+                aria-label={`Reference name${n}`}
+                placeholder="Name"
+                value={row.name}
+                onChange={(e) => update(index, { name: e.target.value })}
+              />
+            </div>
+            <div className="w-36 shrink-0">
+              <Input
+                aria-label={`Reference number${n}`}
+                placeholder="10-digit mobile"
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                value={row.number}
+                inputClassName={
+                  row.number && row.number.length !== 10
+                    ? 'border-red-400 focus:border-red-500 focus:ring-red-400'
+                    : undefined
+                }
+                title={row.number && row.number.length !== 10 ? 'Mobile number must be 10 digits' : undefined}
+                onChange={(e) => update(index, { number: phoneInputDigits(e.target.value) })}
+              />
+            </div>
             {rows.length > 1 ? (
               <Button
                 variant="ghost"
                 size="sm"
                 icon={X}
                 iconOnly
-                className="mb-0.5"
                 aria-label={`Remove reference${n}`}
                 title="Remove"
                 onClick={() => remove(index)}
@@ -59,7 +74,6 @@ const ReferenceListEditor = ({ value, onChange }) => {
                 size="sm"
                 icon={Plus}
                 iconOnly
-                className="mb-0.5"
                 aria-label="Add another reference"
                 title="Add another reference"
                 onClick={add}
@@ -68,6 +82,9 @@ const ReferenceListEditor = ({ value, onChange }) => {
           </div>
         );
       })}
+      {rows.some((r) => r.number && r.number.length !== 10) ? (
+        <p className="text-xs text-red-600">Reference number must be 10 digits.</p>
+      ) : null}
     </div>
   );
 };

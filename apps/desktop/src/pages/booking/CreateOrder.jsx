@@ -3704,6 +3704,9 @@ const CreateOrder = ({ mode, orderId }) => {
       if (!splitDatetimeLocal(bookingDateTime).date) {
         add('bookingDateTime', 'Enter booking date and time');
       }
+      if (references.some((r) => r?.number && String(r.number).trim().length !== 10)) {
+        add('references', 'Reference number must be 10 digits');
+      }
 
       if (!isEditMode && applyCustomerCredit) {
         const creditApply = toNonNegativeAmount(applyCreditAmount);
