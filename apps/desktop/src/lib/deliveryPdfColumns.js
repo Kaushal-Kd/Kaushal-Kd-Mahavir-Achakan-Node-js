@@ -1,4 +1,4 @@
-import { formatOrderTime } from '@wrs/shared';
+import { earliestNextBookingPickupIsoFromAlerts, formatDate, formatOrderTime } from '@wrs/shared';
 
 import { DELIVERY_PDF_EXPORT_COLUMNS } from './crmListPdfExportColumns.js';
 import { formatOrderBookingDateTime } from './listTimestampColumns.js';
@@ -41,10 +41,17 @@ const PLAIN_PDF_COLUMNS = {
   booking_datetime: { width: 18, get: (r) => text(formatOrderBookingDateTime(r)) },
   product_code: { width: 16, get: (r) => text(r.product_code) },
   product_type: { width: 12, get: (r) => text(r.product_type) },
+  nearest_next_booking: {
+    width: 18,
+    get: (r) => {
+      const iso = earliestNextBookingPickupIsoFromAlerts(r.next_booking_alerts);
+      return iso ? formatDate(iso) : '—';
+    },
+  },
 };
 
-/** Screen-only columns (controls, images, alerts) that have no meaning on paper. */
-const SCREEN_ONLY = new Set(['status', 'actions', 'product_image', 'nearest_next_booking']);
+/** Screen-only columns (controls, images) that have no meaning on paper. */
+const SCREEN_ONLY = new Set(['status', 'actions', 'product_image']);
 
 const LANDSCAPE_WIDTH_MM = 297 - 20;
 const PORTRAIT_WIDTH_MM = 210 - 20;

@@ -67,7 +67,10 @@ test('delivery product & accessories lists each product and its accessories', ()
 });
 
 test('security / reference combines deposit status and reference name', () => {
-  assert.equal(formatPdfSecurityReference({ deposit_amount: 0, reference_name: 'POTE' }), 'No deposit\nRef: POTE');
+  assert.equal(
+    formatPdfSecurityReference({ deposit_amount: 0, reference_name: 'POTE' }),
+    'No deposit\nRef: POTE'
+  );
   assert.match(
     formatPdfSecurityReference({
       deposit_amount: 1000,
@@ -77,4 +80,20 @@ test('security / reference combines deposit status and reference name', () => {
     /1,000 \(Paid\)/
   );
   assert.equal(formatPdfTotalRent({ subtotal: 5000, discount_total: 500 }), '4,500');
+});
+
+test('delivery product & accessories prints the product note under its product', () => {
+  const orderWise = formatDeliveryPdfLineDetails({
+    items: [
+      { id: 'i1', code_snapshot: 'S-1', name_snapshot: 'Sherwani', tailor_notes: 'Sleeve 1 inch' },
+    ],
+  });
+  assert.match(orderWise, /Note: Sleeve 1 inch/);
+  const productWise = formatDeliveryPdfLineDetails({
+    _row_kind: 'product',
+    product_code: 'S-1',
+    tailor_notes: 'Sleeve 1 inch',
+  });
+  assert.match(productWise, /Note: Sleeve 1 inch/);
+  assert.doesNotMatch(formatDeliveryPdfLineDetails({ items: [{ id: 'i1' }] }), /Note:/);
 });

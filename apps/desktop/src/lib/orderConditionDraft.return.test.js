@@ -76,3 +76,18 @@ test('condition-only return carries the original replacement version', () => {
   assert.equal(update.expected_product_id, 'replacement');
   assert.equal(update.expected_line_version, 2);
 });
+
+test('a line found again (Missing un-ticked) is sent as normal with no charge', () => {
+  const missingOrder = {
+    items: [{ id: 'item-1', type: 'rent', damaged: false, missing: true, damage_charge: 900 }],
+    accessories: [],
+  };
+  const draft = applyConditionPatchToDraft(buildConditionDraftMap(missingOrder), 'item', 'item-1', {
+    missing: false,
+  });
+  const [update] = buildReturnConditionUpdates(missingOrder, draft, [
+    { item_id: 'item-1', item_type: 'item', field: 'received', value: true },
+  ]);
+  assert.equal(update.condition, 'normal');
+  assert.equal(update.charge_amount, 0);
+});

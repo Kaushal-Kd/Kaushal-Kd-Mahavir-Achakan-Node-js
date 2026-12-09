@@ -235,6 +235,35 @@ export async function syncChecklistSecurityCharge(
   return charge;
 }
 
+async function orderHasFlaggedLine(trx, shopId, orderId) {
+  for (const table of ['order_items', 'order_accessories']) {
+    const row = await trx(table)
+      .where({ order_id: orderId, shop_id: shopId })
+      .andWhere((qb) => qb.where('missing', true).orWhere('damaged', true))
+      .first('id');
+    if (row) return true;
+  }
+  return false;
+}
+
+/**
+ * Return settlement clears line flags but knows nothing about the order-level combined
+ * charge. Once no line is missing/damaged and no money was taken, that charge is void.
+ * @param {import('knex').Knex.Transaction} trx
+ */
+export async function voidResolvedCombinedChecklistCharge(trx, { shopId, orderId }) {
+  if (await orderHasFlaggedLine(trx, shopId, orderId)) return 0;
+  const linkedMoney = await trx('security_charge_operations')
+    .where({ shop_id: shopId, order_id: orderId })
+    .first('id');
+  if (linkedMoney) return 0;
+  return trx('security_charges')
+    .where({ shop_id: shopId, order_id: orderId, source: 'checklist', status: 'pending' })
+    .where({ money_flow_version: 1 })
+    .whereNull('item_id')
+    .update({ status: 'void', amount: 0, updated_at: trx.fn.now() });
+}
+
 /**
  * One order-level pending charge for combined missing/damage entry (voids per-line checklist charges).
  * @param {import('knex').Knex|import('knex').Knex.Transaction} trxOrKnex
@@ -255,7 +284,9 @@ export async function syncCombinedChecklistSecurityCharge(
   if (legacy) throw badRequest('Legacy charges need reconciliation before changing combined assessments');
   const chargeAmount = round2(Math.max(0, Number(amount || 0)));
   const remarkTrim = String(remarks || '').trim();
-  if (chargeAmount <= 0 && !remarkTrim) {
+  // Every line is fine again and nothing is charged: just close the old charge below.
+  const resolved = chargeAmount <= 0 && !(await orderHasFlaggedLine(trx, shopId, orderId));
+  if (chargeAmount <= 0 && !remarkTrim && !resolved) {
     throw badRequest('Remarks are required when charge amount is zero');
   }
 
@@ -268,6 +299,8 @@ export async function syncCombinedChecklistSecurityCharge(
       security_account_id: null,
       updated_at: trx.fn.now(),
     });
+
+  if (resolved) return { id: null, amount: 0, remarks: remarkTrim };
 
   let notePaymentAccountId = null;
   if (chargeAmount > 0 && paymentAccountId) {

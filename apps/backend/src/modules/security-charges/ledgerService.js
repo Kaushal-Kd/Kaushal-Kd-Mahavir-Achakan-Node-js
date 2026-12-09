@@ -160,8 +160,18 @@ export async function createOrUpdateConditionAssessmentWithTrx(db, options) {
         remarks: remarks || null,
         updated_at: db.fn.now(),
       });
-    return refreshCharge(db, shopId, existing.id);
+    const refreshed = await refreshCharge(db, shopId, existing.id);
+    // Item found and no money was ever taken against it: close the row so it leaves Pending.
+    if (!conditionKind && amount <= 0 && refreshed.operations.length === 0) {
+      await db('security_charges')
+        .where({ id: existing.id, shop_id: shopId })
+        .update({ status: 'void', updated_at: db.fn.now() });
+      return summarizeConditionChargeWithTrx(db, shopId, existing.id);
+    }
+    return refreshed;
   }
+  // Nothing to record for a line that is fine and was never charged.
+  if (!conditionKind && amount <= 0) return null;
   const id = uuid();
   await db('security_charges').insert({
     id,
@@ -485,9 +495,7 @@ export async function applyConditionChargeOperationWithTrx(db, shopId, userId, c
       {
         income_account_id: body.income_account_id,
         payment_account_id: body.payment_account_id || lot.payment_account_id || null,
-        security_account_id: body.payment_account_id
-          ? null
-          : lot.security_account_id || null,
+        security_account_id: body.payment_account_id ? null : lot.security_account_id || null,
         name: order.pickup_name || 'Condition deposit settlement',
         entry_date: body.payment_date,
         amount,

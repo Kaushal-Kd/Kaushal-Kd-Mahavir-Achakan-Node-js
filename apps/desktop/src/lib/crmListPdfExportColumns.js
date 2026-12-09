@@ -37,9 +37,7 @@ function uniquePhones(...values) {
 }
 
 function richLinesToPlain(lines) {
-  return (lines || [])
-    .map((line) => (line.segments || []).map((s) => s.text).join(''))
-    .join('\n');
+  return (lines || []).map((line) => (line.segments || []).map((s) => s.text).join('')).join('\n');
 }
 
 function formatLineType(type) {
@@ -89,6 +87,17 @@ function accessoryRichLine(acc, prefix = '') {
   );
 }
 
+function pushProductNote(lines, note) {
+  const text = String(note ?? '').trim();
+  if (text)
+    lines.push({
+      segments: [
+        { text: 'Note: ', bold: true },
+        { text, bold: false },
+      ],
+    });
+}
+
 function productHeading(code, name, qty, type, index) {
   let productName = String(code || '').trim();
   const n = String(name || '').trim();
@@ -125,9 +134,7 @@ export function formatPdfMobileNumber(row) {
   const whatsapp = String(row?.customer_whatsapp || '').trim();
   const waDigits = whatsapp.replace(/\D/g, '');
   const extraWa =
-    whatsapp && waDigits && !mobiles.some((m) => m.replace(/\D/g, '') === waDigits)
-      ? whatsapp
-      : '';
+    whatsapp && waDigits && !mobiles.some((m) => m.replace(/\D/g, '') === waDigits) ? whatsapp : '';
   const blocks = [];
   if (mobiles.length) blocks.push(['Mobile', ...mobiles].join('\n'));
   if (extraWa) blocks.push(['WhatsApp', extraWa].join('\n'));
@@ -195,6 +202,7 @@ export function buildDeliveryPdfLineDetailsRichLines(row) {
     lines.push(
       productHeading(row.product_code, row.product_name, row.product_qty, row.product_type, 1)
     );
+    pushProductNote(lines, row.tailor_notes);
     const itemId = String(row.product_item_id || '');
     for (const acc of accessories) {
       if (itemId && String(acc?.order_item_id || '') !== itemId) continue;
@@ -214,6 +222,7 @@ export function buildDeliveryPdfLineDetailsRichLines(row) {
         items.length > 1 ? index + 1 : 1
       )
     );
+    pushProductNote(lines, item.tailor_notes);
     const itemId = String(item.id || '');
     for (const acc of accessories) {
       if (!itemId || String(acc?.order_item_id || '') !== itemId) continue;

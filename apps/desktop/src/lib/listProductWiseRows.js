@@ -20,6 +20,7 @@ export function expandOrdersToProductWiseRows(orders) {
         product_qty: Number(item.qty || 0),
         product_line_total: Number(item.line_total || 0),
         product_type: item.type || 'rent',
+        tailor_notes: item.tailor_notes || '',
         product_delivered_at: item.delivered_at ?? null,
         product_received_at: item.received_at ?? null,
         stage_flags: item.stage_flags ?? null,

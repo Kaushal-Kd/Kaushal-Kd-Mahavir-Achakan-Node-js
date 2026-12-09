@@ -48,6 +48,7 @@ import { assertLedgerRefs } from '../payments/ledgerRefs.js';
 import {
   syncChecklistSecurityCharge,
   syncCombinedChecklistSecurityCharge,
+  voidResolvedCombinedChecklistCharge,
 } from '../security-charges/service.js';
 import {
   createOrUpdateConditionAssessmentWithTrx,
@@ -568,6 +569,8 @@ const ORDER_EDIT_LOCKED_STATUSES = new Set([
 
 /** Delivered orders may be edited after Shop Admin password verification. */
 const ORDER_EDIT_ADMIN_UNLOCK_STATUSES = new Set(['delivered']);
+// Discount is given at delivery and return settlement, so only finished orders lock it.
+const ORDER_DISCOUNT_LOCKED_STATUSES = new Set(['cancelled', 'closed']);
 
 const ALLOWED_ORDER_TYPES = new Set(['rent', 'sell', 'mixed', 'trial', 'accessory_only']);
 
@@ -810,6 +813,7 @@ export async function listOrders(shopId, query) {
             'oi.stage_flags',
             'oi.delivered_at',
             'oi.received_at',
+            'oi.tailor_notes',
             knex.raw('COALESCE(oi.code_snapshot, p.code) as code_snapshot'),
             'p.main_image as main_image',
             'p.notes as product_catalog_notes'
@@ -3214,6 +3218,14 @@ async function updateItemConditionWithTrx(
   if (allowed.damaged === true) allowed.missing = false;
   if (allowed.missing === true) allowed.damaged = false;
   if (patch.damage_charge !== undefined) allowed.damage_charge = Number(patch.damage_charge) || 0;
+  // A line that is neither missing nor damaged any more carries no condition charge.
+  if (
+    (allowed.missing !== undefined || allowed.damaged !== undefined) &&
+    !(allowed.missing ?? row.missing) &&
+    !(allowed.damaged ?? row.damaged)
+  ) {
+    allowed.damage_charge = 0;
+  }
   if (
     itemType === 'accessory' &&
     (patch.condition_qty !== undefined ||
@@ -3749,7 +3761,7 @@ async function adjustOrderDiscountTotalWithTrx(
   if (!existingOrder) throw notFound('Order not found');
   if (T !== Number(existingOrder.discount_total))
     await assertNoIssuedGstInvoice(trx, shopId, orderId);
-  if (ORDER_EDIT_LOCKED_STATUSES.has(existingOrder.status)) {
+  if (ORDER_DISCOUNT_LOCKED_STATUSES.has(existingOrder.status)) {
     throw badRequest(`Order discount cannot be changed in status "${existingOrder.status}"`);
   }
   const items = await trx('order_items').where({ order_id: orderId, shop_id: shopId });
@@ -3949,7 +3961,7 @@ async function applyReturnConditions(trx, shopId, orderId, rows, userId) {
     const patch = {
       damaged,
       missing,
-      damage_charge: entry.chargeAmount,
+      damage_charge: damaged || missing ? entry.chargeAmount : 0,
       updated_at: trx.fn.now(),
     };
     if (entry.itemType === 'accessory') {
@@ -4047,10 +4059,10 @@ async function postReturnConditionCharges(
       itemType: entry.itemType,
       itemId: entry.line.id,
       conditionKind: entry.condition === 'normal' ? null : entry.condition,
-      amount: entry.chargeAmount,
+      amount: entry.condition === 'normal' ? 0 : entry.chargeAmount,
       remarks: `${label} · ${entry.label}${quantityLabel}`,
     });
-    assessments.push(charge);
+    if (charge) assessments.push(charge);
   }
   const fundable = assessments.filter((charge) => charge.ledger_verified);
   const available = round2(fundable.reduce((sum, charge) => sum + charge.balances.uncollected, 0));
@@ -4334,6 +4346,7 @@ export async function settleOrderReturn(shopId, orderId, payload, userId) {
       payload.stage_updates || []
     );
     await applyReturnConditions(trx, shopId, orderId, conditionRows, userId);
+    if (conditionRows.length) await voidResolvedCombinedChecklistCharge(trx, { shopId, orderId });
     await assertReturnStageUpdatesCanApply(trx, shopId, orderId, payload.stage_updates || []);
 
     const receiveAmount = round2(Number(payload.receive_amount || 0));

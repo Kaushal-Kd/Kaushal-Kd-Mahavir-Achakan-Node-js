@@ -58,6 +58,63 @@ const API_PREFIX_MODULES = [
 
 const SKIP_PREFIXES = ['/api/auth', '/health'];
 
+const BILLING = [MODULES.BOOKING, MODULES.SALES, MODULES.CUSTOM_ORDERS];
+const BILLING_AND_STOCK = [...BILLING, MODULES.PURCHASES];
+
+/**
+ * Lookups the billing screens read from other modules. The permission editor grants
+ * only the ticked screen's own module, so these read-only paths also pass for anyone
+ * who may use a billing screen. Deliberately not here: /api/users (returns every
+ * user's permissions and commission) and the rest of Settings (roles, IP whitelist).
+ */
+const LOOKUP_GRANTS = [
+  ['/api/products', BILLING_AND_STOCK],
+  ['/api/accessories', BILLING_AND_STOCK],
+  ['/api/categories', BILLING_AND_STOCK],
+  ['/api/customers', BILLING],
+  ['/api/payment-accounts', [...BILLING_AND_STOCK, MODULES.PAYMENTS]],
+  ['/api/security-accounts', [...BILLING, MODULES.PAYMENTS]],
+  ['/api/time-slots', BILLING],
+  ['/api/configurations/app-settings', BILLING],
+  ['/api/bill-templates', BILLING],
+  ['/api/credit-notes/balance-by-phones', [MODULES.BOOKING]],
+];
+
+/** Writes a billing permission already implies: [method, path, module, action]. */
+const WRITE_GRANTS = [
+  // The booking form creates a walk-in customer inline.
+  ['POST', '/api/customers/quick-availability', MODULES.BOOKING, ACTIONS.CREATE],
+  ['POST', '/api/customers/quick-availability', MODULES.SALES, ACTIONS.CREATE],
+  // Booking Edit already takes money through delivery/return settlement.
+  ['POST', '/api/payments', MODULES.BOOKING, ACTIONS.EDIT],
+];
+
+/**
+ * True when a billing permission the user holds covers this request.
+ * @param {object} user
+ * @param {string} path
+ * @param {string} method
+ */
+export function isCoveredByBillingPermission(user, path, method) {
+  const m = String(method || 'GET').toUpperCase();
+  if (m === 'GET' || m === 'HEAD') {
+    return LOOKUP_GRANTS.some(
+      ([prefix, modules]) =>
+        (path === prefix || path.startsWith(`${prefix}/`)) &&
+        modules.some(
+          (mod) =>
+            hasPermission(user, mod, ACTIONS.VIEW) ||
+            hasPermission(user, mod, ACTIONS.CREATE) ||
+            hasPermission(user, mod, ACTIONS.EDIT)
+        )
+    );
+  }
+  return WRITE_GRANTS.some(
+    ([method_, exact, mod, action]) =>
+      m === method_ && path === exact && hasPermission(user, mod, action)
+  );
+}
+
 /**
  * @param {string} method
  */
@@ -128,7 +185,9 @@ export function enforceApiPermission(request) {
   if (!moduleName) return;
 
   const action = resolveApiAction(path, request.method);
-  const ok = hasPermission(request.authUser, moduleName, action);
+  const ok =
+    hasPermission(request.authUser, moduleName, action) ||
+    isCoveredByBillingPermission(request.authUser, path, request.method);
   if (!ok) {
     throw forbidden(`Missing permission: ${moduleName}.${action}`);
   }

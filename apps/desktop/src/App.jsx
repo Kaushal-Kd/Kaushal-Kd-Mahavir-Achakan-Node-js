@@ -10,7 +10,7 @@ import Layout from './components/layout/Layout.jsx';
 import PermissionRoute from './components/layout/PermissionRoute.jsx';
 import ImagePreviewModal from './components/ui/ImagePreviewModal.jsx';
 import Toaster from './components/ui/Toaster.jsx';
-import { bootstrapSession } from './lib/api.js';
+import { bootstrapSession, refreshSessionPermissions } from './lib/api.js';
 import { useOnlineStatus } from './hooks/useOnlineStatus.js';
 import {
   IP_VALIDATION_RETRY_DELAY_MS,
@@ -254,6 +254,16 @@ const AuthBootstrap = ({ children = null }) => {
     return () => {
       alive = false;
     };
+  }, []);
+
+  // Permissions are read once at login; re-read them when the user comes back to the
+  // window so a change made by the admin applies without logging out.
+  useEffect(() => {
+    const refresh = () => {
+      if (navigator.onLine) refreshSessionPermissions();
+    };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
   }, []);
 
   if (!ready) {

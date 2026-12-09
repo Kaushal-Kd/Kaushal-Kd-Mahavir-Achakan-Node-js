@@ -127,7 +127,10 @@ const ReturnSettlementModal = ({
     [savedDiscountTotal, discountDraftNum]
   );
 
-  const balance = useMemo(() => round2(Number(order?.balance || 0)), [order]);
+  const balance = useMemo(
+    () => round2(Math.max(0, Number(order?.balance || 0) - discountDraftNum)),
+    [order, discountDraftNum]
+  );
   const paidAmount = useMemo(() => round2(Number(order?.paid_amount || 0)), [order]);
   const receiveNum = round2(Number(receiveAmount) || 0);
   const totalReceivePreview = useMemo(

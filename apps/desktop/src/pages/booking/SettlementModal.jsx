@@ -261,14 +261,6 @@ const SettlementModal = ({ isOpen, orderId, onClose, onSuccess, editPayment }) =
         throw new Error('validation');
       }
 
-      let workingOrder = order;
-      if (discountTotalPreview !== savedDiscountTotal) {
-        const res = await ordersApi.adjustDiscountTotal(order.id, {
-          discount_total: discountTotalPreview,
-        });
-        workingOrder = res.data;
-      }
-
       const payId = String(paymentAccountId || '').trim() || null;
       if (receiveNum > 0 && hasLedgerBankCash && !payId) {
         toast.error('Select the payment ledger account');
@@ -293,6 +285,13 @@ const SettlementModal = ({ isOpen, orderId, onClose, onSuccess, editPayment }) =
       if ((receiveNum > 0 || secNum > 0) && !isIsoDate(paymentDateIso)) {
         toast.error('Select the payment date');
         throw new Error('validation');
+      }
+      let workingOrder = order;
+      if (discountTotalPreview !== savedDiscountTotal) {
+        const res = await ordersApi.adjustDiscountTotal(order.id, {
+          discount_total: discountTotalPreview,
+        });
+        workingOrder = res.data;
       }
       const workingBalance = round2(Number(workingOrder.balance || 0));
       if (!isRefund && receiveNum > workingBalance) {

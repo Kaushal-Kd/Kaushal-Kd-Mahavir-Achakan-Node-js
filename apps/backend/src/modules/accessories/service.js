@@ -811,7 +811,16 @@ export async function updateAccessory(shopId, id, data) {
     if (payload[k] === undefined) delete payload[k];
   });
   payload.updated_at = knex.fn.now();
-  await knex('accessories').where({ id, shop_id: shopId }).update(payload);
+  await knex.transaction(async (trx) => {
+    await trx('accessories').where({ id, shop_id: shopId }).update(payload);
+    // Bills and prints read the line snapshot, so a rename (or any re-save) must refresh it.
+    if (payload.name !== undefined) {
+      await trx('order_accessories')
+        .where({ shop_id: shopId, accessory_id: id })
+        .whereNot({ name_snapshot: payload.name })
+        .update({ name_snapshot: payload.name });
+    }
+  });
   const after = await getAccessory(shopId, id);
   return { before: existing, after };
 }

@@ -12,22 +12,27 @@ const ROUTE_RULES = [
   { test: (p) => p.startsWith('/booking/'), module: MODULES.BOOKING, action: ACTIONS.VIEW },
   { test: (p) => p === '/booking', module: MODULES.BOOKING, action: ACTIONS.VIEW },
 
-  { test: (p) => p === '/sales/new' || /^\/sales\/[^/]+\/edit$/.test(p), module: MODULES.SALES, action: ACTIONS.EDIT },
+  { test: (p) => p === '/sales/new', module: MODULES.SALES, action: ACTIONS.CREATE },
+  { test: (p) => /^\/sales\/[^/]+\/edit$/.test(p), module: MODULES.SALES, action: ACTIONS.EDIT },
   { test: (p) => p.startsWith('/sales'), module: MODULES.SALES, action: ACTIONS.VIEW },
 
-  { test: (p) => p === '/purchases/new' || /^\/purchases\/[^/]+\/edit$/.test(p), module: MODULES.PURCHASES, action: ACTIONS.EDIT },
+  { test: (p) => p === '/purchases/new', module: MODULES.PURCHASES, action: ACTIONS.CREATE },
+  { test: (p) => /^\/purchases\/[^/]+\/edit$/.test(p), module: MODULES.PURCHASES, action: ACTIONS.EDIT },
   { test: (p) => p.startsWith('/purchases'), module: MODULES.PURCHASES, action: ACTIONS.VIEW },
 
-  { test: (p) => p === '/products/new' || /^\/products\/[^/]+\/edit$/.test(p), module: MODULES.PRODUCTS, action: ACTIONS.EDIT },
+  { test: (p) => p === '/products/new', module: MODULES.PRODUCTS, action: ACTIONS.CREATE },
+  { test: (p) => /^\/products\/[^/]+\/edit$/.test(p), module: MODULES.PRODUCTS, action: ACTIONS.EDIT },
   { test: (p) => p.startsWith('/products'), module: MODULES.PRODUCTS, action: ACTIONS.VIEW },
 
   { test: (p) => p.startsWith('/master/accessory'), module: MODULES.ACCESSORIES, action: ACTIONS.VIEW },
   { test: (p) => /^\/master\/accessory\/[^/]+\/edit$/.test(p), module: MODULES.ACCESSORIES, action: ACTIONS.EDIT },
 
-  { test: (p) => p === '/custom-orders/new' || /^\/custom-orders\/[^/]+\/edit$/.test(p), module: MODULES.CUSTOM_ORDERS, action: ACTIONS.EDIT },
+  { test: (p) => p === '/custom-orders/new', module: MODULES.CUSTOM_ORDERS, action: ACTIONS.CREATE },
+  { test: (p) => /^\/custom-orders\/[^/]+\/edit$/.test(p), module: MODULES.CUSTOM_ORDERS, action: ACTIONS.EDIT },
   { test: (p) => p.startsWith('/custom-orders'), module: MODULES.CUSTOM_ORDERS, action: ACTIONS.VIEW },
 
-  { test: (p) => p === '/customers/new' || /^\/customers\/[^/]+\/edit$/.test(p), module: MODULES.CUSTOMERS, action: ACTIONS.EDIT },
+  { test: (p) => p === '/customers/new', module: MODULES.CUSTOMERS, action: ACTIONS.CREATE },
+  { test: (p) => /^\/customers\/[^/]+\/edit$/.test(p), module: MODULES.CUSTOMERS, action: ACTIONS.EDIT },
   { test: (p) => p.startsWith('/customers'), module: MODULES.CUSTOMERS, action: ACTIONS.VIEW },
 
   { test: (p) => p === '/laundry/new', module: MODULES.LAUNDRY, action: ACTIONS.CREATE },

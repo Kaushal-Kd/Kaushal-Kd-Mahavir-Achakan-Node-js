@@ -2444,6 +2444,10 @@ const CreateOrder = ({ mode, orderId }) => {
 
   const handleAddProductLine = async () => {
     if (addingProductLineRef.current) return;
+    if (!pickupDate || !returnDate) {
+      toast.warning('Select delivery and return dates first');
+      return;
+    }
     addingProductLineRef.current = true;
     setAddingProductLine(true);
 

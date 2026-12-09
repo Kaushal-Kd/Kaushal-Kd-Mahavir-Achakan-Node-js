@@ -326,7 +326,7 @@ export function buildReturnConditionUpdates(order, draft, stageUpdates = []) {
       ...(condition === 'normal'
         ? {}
         : { condition_qty: Math.max(1, Number(row.condition_qty || 1)) }),
-      charge_amount: Number(row.damage_charge || 0),
+      charge_amount: condition === 'normal' ? 0 : Number(row.damage_charge || 0),
     });
   }
   for (const update of stageUpdates || []) {

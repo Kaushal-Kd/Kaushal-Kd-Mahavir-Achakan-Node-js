@@ -26,3 +26,11 @@ describe('leaf menu permissions', () => {
     assert.equal(resolveMenuPermission('/settings/devices'), 'menu.settings_devices');
   });
 });
+
+describe('new-record routes', () => {
+  it('opens the New Sale page with Add permission, matching the API', () => {
+    const user = userWith({ [MODULES.SALES]: { [ACTIONS.VIEW]: true, [ACTIONS.CREATE]: true } });
+    assert.equal(canAccessRoute(user, '/sales/new'), true);
+    assert.equal(canAccessRoute(user, '/sales/abc/edit'), false);
+  });
+});

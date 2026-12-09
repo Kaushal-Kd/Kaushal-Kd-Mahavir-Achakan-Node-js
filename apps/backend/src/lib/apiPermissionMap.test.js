@@ -3,11 +3,18 @@ import test from 'node:test';
 
 import { ACTIONS, MODULES } from '@wrs/shared';
 
-import { resolveApiAction, resolveApiModule } from './apiPermissionMap.js';
+import {
+  isCoveredByBillingPermission,
+  resolveApiAction,
+  resolveApiModule,
+} from './apiPermissionMap.js';
 
 test('delivery settlement requires booking edit permission', () => {
   assert.equal(
-    resolveApiAction('/api/orders/20c68b5f-e5de-44a7-9ca3-a8b31feee0a0/delivery-settlement', 'POST'),
+    resolveApiAction(
+      '/api/orders/20c68b5f-e5de-44a7-9ca3-a8b31feee0a0/delivery-settlement',
+      'POST'
+    ),
     ACTIONS.EDIT
   );
 });
@@ -46,4 +53,43 @@ test('finance report APIs are checked per sidebar screen', () => {
   assert.equal(resolveApiModule('/api/reports/daily-cashbook/lines'), 'menu.daily_cashbook');
   assert.equal(resolveApiModule('/api/reports/trial-balance'), 'menu.trial_balance');
   assert.equal(resolveApiModule('/api/reports/sales'), 'reports');
+});
+
+test('a sales-only user can read the lookups the bill form needs, and nothing more', () => {
+  const user = { role: 'salesman', permissions: { sales: { view: true, create: true } } };
+  for (const path of [
+    '/api/products',
+    '/api/products/sell-availability',
+    '/api/accessories',
+    '/api/customers/search',
+    '/api/payment-accounts',
+    '/api/configurations/app-settings',
+    '/api/bill-templates',
+  ]) {
+    assert.equal(isCoveredByBillingPermission(user, path, 'GET'), true, path);
+  }
+  assert.equal(
+    isCoveredByBillingPermission(user, '/api/customers/quick-availability', 'POST'),
+    true
+  );
+  for (const [path, method] of [
+    ['/api/users', 'GET'],
+    ['/api/roles', 'GET'],
+    ['/api/configurations/bill-numbering', 'GET'],
+    ['/api/products', 'POST'],
+    ['/api/products/p1', 'DELETE'],
+    ['/api/customers', 'POST'],
+    ['/api/payments', 'POST'],
+    ['/api/credit-notes/balance-by-phones', 'GET'],
+  ]) {
+    assert.equal(isCoveredByBillingPermission(user, path, method), false, `${method} ${path}`);
+  }
+});
+
+test('booking edit can record a payment; a user with no billing permission gets no lookups', () => {
+  const booking = { role: 'salesman', permissions: { booking: { view: true, edit: true } } };
+  assert.equal(isCoveredByBillingPermission(booking, '/api/payments', 'POST'), true);
+  assert.equal(isCoveredByBillingPermission(booking, '/api/payments/p1', 'DELETE'), false);
+  const none = { role: 'salesman', permissions: { laundry: { view: true } } };
+  assert.equal(isCoveredByBillingPermission(none, '/api/products', 'GET'), false);
 });

@@ -139,6 +139,33 @@ async function refreshAccessToken() {
  * Never throws; network errors keep the user logged in so transient
  * connectivity issues don't bounce them to the login screen.
  */
+function applySessionPayload({ user, shops, ip_access_restricted }) {
+  useAuthStore.getState().setIpAccessState(ip_access_restricted, false);
+  if (Array.isArray(shops) && shops.length) {
+    useShopStore.getState().setShops(shops, user?.last_selected_shop_id || null);
+  }
+  const selectedShopId = useShopStore.getState().selectedShopId;
+  const selectedShop = shops?.find((shop) => shop.id === selectedShopId);
+  useAuthStore.getState().setUser({
+    ...user,
+    permissions: selectedShop?.shop_permissions || user.permissions,
+  });
+}
+
+/**
+ * Re-read the signed-in user's permissions (e.g. after the admin changed them).
+ * A failure changes nothing: the next request or app start deals with a dead session.
+ */
+export async function refreshSessionPermissions() {
+  if (!useAuthStore.getState().accessToken) return;
+  try {
+    const resp = await api.get('/auth/me');
+    if (resp.data?.ok) applySessionPayload(resp.data.data);
+  } catch {
+    /* keep the current session as is */
+  }
+}
+
 export async function bootstrapSession() {
   const { accessToken, refreshToken } = useAuthStore.getState();
   if (!accessToken && !refreshToken) return false;
@@ -146,17 +173,7 @@ export async function bootstrapSession() {
   try {
     const resp = await api.get('/auth/me');
     if (resp.data?.ok) {
-      const { user, shops, ip_access_restricted } = resp.data.data;
-      useAuthStore.getState().setIpAccessState(ip_access_restricted, false);
-      if (Array.isArray(shops) && shops.length) {
-        useShopStore.getState().setShops(shops, user?.last_selected_shop_id || null);
-      }
-      const selectedShopId = useShopStore.getState().selectedShopId;
-      const selectedShop = shops?.find((shop) => shop.id === selectedShopId);
-      useAuthStore.getState().setUser({
-        ...user,
-        permissions: selectedShop?.shop_permissions || user.permissions,
-      });
+      applySessionPayload(resp.data.data);
       return true;
     }
   } catch (err) {
