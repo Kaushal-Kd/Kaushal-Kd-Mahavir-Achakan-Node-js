@@ -56,6 +56,7 @@ import {
 } from '../security-charges/ledgerService.js';
 import { assertSettlementReplay } from './settlementCommand.js';
 import { lockOrderInventory } from './orderInventoryLock.js';
+import { rollupOrderStatus } from './orderStatusRollup.js';
 import { assertDeliveryLineVersion } from './stageLineVersion.js';
 import { readChecklistStateToken, attachChecklistStateTokens } from './checklistState.js';
 import {
@@ -4515,10 +4516,6 @@ export async function settleOrderReturn(shopId, orderId, payload, userId) {
   });
 }
 
-function isRentChecklistLine(row) {
-  return String(row?.type || 'rent').toLowerCase() !== 'sell';
-}
-
 async function propagateOrderStatus(trx, shopId, orderId) {
   const items = await trx('order_items')
     .where({ order_id: orderId })
@@ -4526,86 +4523,27 @@ async function propagateOrderStatus(trx, shopId, orderId) {
   const accessories = await trx('order_accessories')
     .where({ order_id: orderId })
     .select('stage_flags', 'type');
-  const itemFlags = items.map((r) => normalizeStageFlags(r.stage_flags));
-  const accessoryFlags = accessories.map((r) => normalizeAccessoryStageFlags(r.stage_flags));
-  const all = [...itemFlags, ...accessoryFlags];
-  if (all.length === 0) return;
 
-  const rentItems = items.filter(isRentChecklistLine);
-  const rentAccessories = accessories.filter(isRentChecklistLine);
-  const rentItemFlags = rentItems.map((r) => normalizeStageFlags(r.stage_flags));
-  const rentAccessoryFlags = rentAccessories.map((r) =>
-    normalizeAccessoryStageFlags(r.stage_flags)
-  );
+  const status = rollupOrderStatus(items, accessories, {
+    hasProductIssue: hasBlockingProductCondition(items),
+  });
+  if (!status) return;
 
-  // Business rule:
-  // Missing/damaged product blocks Returned. Order becomes Returned when all rent products are received
-  // (accessories may still be pending). Any unreceived product keeps Delivered. Accessory-only orders
-  // use all rent accessories as the rollup gate.
-  const hasProductIssue = hasBlockingProductCondition(items);
-
-  const allItemToCollect = itemFlags.length > 0 && itemFlags.every((f) => f.item_to_collect);
-  const allPrepared = all.every((f) => f.prepared);
-  const allDelivered = all.every((f) => f.delivered);
-  const allProductsReceived =
-    !hasProductIssue && rentItemFlags.length > 0 && rentItemFlags.every((f) => f.received);
-  const allAccessoriesReceived =
-    !hasProductIssue &&
-    rentItemFlags.length === 0 &&
-    rentAccessoryFlags.length > 0 &&
-    rentAccessoryFlags.every((f) => f.received);
-  const orderReceived = allProductsReceived || allAccessoriesReceived;
-
-  const incomplete = all.filter((f) => !f.delivered);
-  const incompleteItemFlags = itemFlags.filter((f) => !f.delivered);
-  const incAllPrepared = incomplete.length > 0 && incomplete.every((f) => f.prepared);
-  const incAnyPrepared = incomplete.some((f) => f.prepared);
-  const incAllItemToCollect =
-    incompleteItemFlags.length > 0 && incompleteItemFlags.every((f) => f.item_to_collect);
-
-  let status;
   // Rollup runs on every checklist change; COALESCE keeps the first captured
   // handover/return instant (and any manual correction) instead of bumping it.
   const patch = { returned_at: null };
-  if (orderReceived) {
-    status = 'returned';
+  if (status === 'returned') {
     patch.returned_at = trx.raw('COALESCE(returned_at, CURRENT_TIMESTAMP)');
-  } else if (allDelivered) {
-    status = 'delivered';
+  } else if (status === 'delivered') {
     patch.delivered_at = trx.raw('COALESCE(delivered_at, CURRENT_TIMESTAMP)');
-  } else if (allPrepared) {
-    status = 'ready_for_delivery';
-    patch.packed_at = trx.fn.now();
+  } else {
     patch.delivered_at = null;
-  } else if (allItemToCollect) {
-    status = 'item_to_collect';
-    patch.delivered_at = null;
-    patch.packed_at = null;
-  } else if (!allDelivered) {
-    if (incAllPrepared) {
-      status = 'ready_for_delivery';
-      patch.packed_at = trx.fn.now();
-      patch.delivered_at = null;
-    } else if (incAllItemToCollect) {
-      status = 'item_to_collect';
-      patch.delivered_at = null;
-      patch.packed_at = null;
-    } else if (incAnyPrepared) {
-      status = 'in_preparation';
-      patch.delivered_at = null;
-      patch.packed_at = null;
-    } else {
-      status = 'booked';
-      patch.delivered_at = null;
-      patch.packed_at = null;
-    }
+    patch.packed_at = status === 'ready_for_delivery' ? trx.fn.now() : null;
   }
 
-  if (status) {
-    await trx('orders')
-      .where({ id: orderId, shop_id: shopId })
-      .update({ status, ...patch, updated_at: trx.fn.now() });
-  }
+  await trx('orders')
+    .where({ id: orderId, shop_id: shopId })
+    .update({ status, ...patch, updated_at: trx.fn.now() });
 }
 
 async function resolveItemSalesPersonId(trx, shopId, item, fallbackUserId) {
