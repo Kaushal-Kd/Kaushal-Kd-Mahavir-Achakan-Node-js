@@ -73,6 +73,8 @@ const ItemLineAccessoriesChecklistModal = ({
     queryFn: () => ordersApi.get(orderId).then((r) => r.data),
     enabled: Boolean(isOpen && orderId),
     staleTime: 30_000,
+    // The global keep-previous placeholder would seed the draft with the previously opened bill.
+    placeholderData: undefined,
   });
 
   const order = orderQuery.data;
