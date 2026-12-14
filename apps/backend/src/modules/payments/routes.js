@@ -1,5 +1,8 @@
 import {
+  ACTIONS,
   createPaymentSchema,
+  hasPermission,
+  MODULES,
   updatePaymentSchema,
   securityDueQuerySchema,
   securityTransactionsQuerySchema,
@@ -117,8 +120,8 @@ export default async function paymentRoutes(fastify) {
   const EDITABLE_PAYMENT_CATEGORIES = new Set(['advance', 'partial', 'final', 'refund']);
 
   fastify.put('/:id', async (request) => {
-    if (!['super_admin', 'shop_admin'].includes(request.authUser?.role)) {
-      throw forbidden('Only Shop Admin can edit payments');
+    if (!hasPermission(request.authUser, MODULES.PAYMENTS, ACTIONS.EDIT)) {
+      throw forbidden('You do not have permission to edit payments');
     }
     const body = validate(updatePaymentSchema, request.body || {});
     const row = await knex('payments')

@@ -418,10 +418,7 @@ const CreateOrder = ({ mode, orderId }) => {
   const isOnline = useOnlineStatus();
   /** Full edit hydrate runs once per order id (settlement refetch must not reset lines). */
   const editHydratedForOrderIdRef = useRef(null);
-  /** Original delivery/return dates on edit load — grandfather unchanged past dates on save. */
-  const editOriginalPickupRef = useRef(null);
   const editExpectedProductsRef = useRef([]);
-  const editOriginalReturnRef = useRef(null);
   const [editingDeliveredOrder, setEditingDeliveredOrder] = useState(false);
   const [editingReconcileOrder, setEditingReconcileOrder] = useState(false);
   const [customer, setCustomer] = useState(null);
@@ -3642,14 +3639,6 @@ const CreateOrder = ({ mode, orderId }) => {
       if (!pickupDate) add('pickupDate', 'Delivery and return dates are required');
       if (!returnDate) add('returnDate', 'Delivery and return dates are required');
 
-      if (pickupDate && pickupDate < todayISO) {
-        const grandfather = isEditMode && pickupDate === editOriginalPickupRef.current;
-        if (!grandfather) add('pickupDate', 'Delivery date cannot be in the past');
-      }
-      if (returnDate && returnDate < todayISO) {
-        const grandfather = isEditMode && returnDate === editOriginalReturnRef.current;
-        if (!grandfather) add('returnDate', 'Return date cannot be in the past');
-      }
       if (pickupDate && returnDate && returnDate < pickupDate) {
         add('returnDate', 'Return date cannot be before delivery date');
       }
@@ -4394,8 +4383,6 @@ const CreateOrder = ({ mode, orderId }) => {
     const loadedPickup = toDateInputValue(order.pickup_date) || todayISO;
     const loadedReturn =
       toDateInputValue(order.return_date) || addDaysISO(todayISO, returnOffsetDays);
-    editOriginalPickupRef.current = toDateInputValue(order.pickup_date) || null;
-    editOriginalReturnRef.current = toDateInputValue(order.return_date) || null;
     setPickupDate(loadedPickup);
     setReturnDate(loadedReturn);
     setPickupTime(formatOrderTime12(order.delivery_time) || defaultBookingTimes.delivery);
@@ -5391,7 +5378,6 @@ const CreateOrder = ({ mode, orderId }) => {
               <Input
                 label="Delivery Date*"
                 type="date"
-                min={todayISO}
                 value={pickupDate}
                 error={err('pickupDate')}
                 onChange={(e) => {
@@ -5425,7 +5411,7 @@ const CreateOrder = ({ mode, orderId }) => {
                 label="Return Date*"
                 type="date"
                 panelAlign="end"
-                min={pickupDate || todayISO}
+                min={pickupDate || undefined}
                 value={returnDate}
                 error={err('returnDate')}
                 onChange={(e) => {

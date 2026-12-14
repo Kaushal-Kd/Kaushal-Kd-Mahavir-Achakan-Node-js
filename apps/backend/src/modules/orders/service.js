@@ -4101,6 +4101,35 @@ async function postReturnConditionCharges(
   };
 }
 
+const HANDED_OVER_STATUSES = new Set(['delivered', 'partially_returned', 'returned', 'closed']);
+// Device clocks drift a little; anything further ahead is a typo, not a handover.
+const DELIVERED_AT_FUTURE_SLACK_MS = 10 * 60 * 1000;
+
+/**
+ * Stamp a user-entered handover time on the lines delivered in this settlement and,
+ * once the whole order is handed over, on the order itself (replacing "now").
+ */
+export async function applyManualDeliveredAt(trx, shopId, orderId, deliveredAtIso, stageUpdates) {
+  const at = new Date(deliveredAtIso);
+  if (Number.isNaN(at.getTime())) throw badRequest('Invalid delivery date & time');
+  if (at.getTime() > Date.now() + DELIVERED_AT_FUTURE_SLACK_MS) {
+    throw badRequest('Delivery date & time cannot be in the future');
+  }
+  const itemIds = (stageUpdates || [])
+    .filter((u) => u.field === 'delivered' && u.value === true && u.item_type !== 'accessory')
+    .map((u) => u.item_id);
+  if (itemIds.length) {
+    await trx('order_items')
+      .where({ order_id: orderId, shop_id: shopId })
+      .whereIn('id', itemIds)
+      .update({ delivered_at: at });
+  }
+  const row = await trx('orders').where({ id: orderId, shop_id: shopId }).first('status');
+  if (row && HANDED_OVER_STATUSES.has(row.status)) {
+    await trx('orders').where({ id: orderId, shop_id: shopId }).update({ delivered_at: at });
+  }
+}
+
 export async function settleOrderDelivery(shopId, orderId, payload, userId) {
   try {
     return await orderTransaction(async (trx) => {
@@ -4264,6 +4293,10 @@ export async function settleOrderDelivery(shopId, orderId, payload, userId) {
 
       if (receiveAmount > 0 || round2(Number(payload.discount_total || 0)) !== currentDiscount) {
         await recomputeOrderPayment(trx, shopId, orderId);
+      }
+
+      if (deliversAnyLine && payload.delivered_at) {
+        await applyManualDeliveredAt(trx, shopId, orderId, payload.delivered_at, payload.stage_updates);
       }
 
       const finalOrder = await getOrderWithTrx(trx, shopId, orderId);

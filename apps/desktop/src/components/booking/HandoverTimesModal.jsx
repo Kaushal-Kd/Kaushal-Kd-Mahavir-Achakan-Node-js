@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { getIndiaDateTimeParts, nowDatetimeLocal } from '@wrs/shared';
+import { nowDatetimeLocal } from '@wrs/shared';
 import PropTypes from 'prop-types';
 import { useEffect, useState } from 'react';
 
@@ -7,20 +7,9 @@ import Button from '../ui/Button.jsx';
 import Input from '../ui/Input.jsx';
 import Modal from '../ui/Modal.jsx';
 import { ordersApi } from '../../lib/api/orders.js';
+import { indiaLocalToIso, instantToIndiaLocal } from '../../lib/indiaLocalDateTime.js';
 import { invalidateOrderDomain } from '../../lib/queryInvalidation.js';
 import { toast } from '../../stores/uiStore.js';
-
-function instantToIndiaLocal(value) {
-  if (!value) return '';
-  const p = getIndiaDateTimeParts(value);
-  return p ? `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` : '';
-}
-
-function indiaLocalToIso(value) {
-  if (!value) return null;
-  const ms = Date.parse(`${value}:00+05:30`);
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
-}
 
 function HandoverTimesModal({ order = null, onClose }) {
   const queryClient = useQueryClient();

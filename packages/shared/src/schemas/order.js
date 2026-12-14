@@ -357,6 +357,8 @@ export const orderDeliverySettlementBodySchema = z
     payment_account_id: z.string().uuid().nullable().optional(),
     payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     delivery_remark: z.string().trim().max(500).nullable().optional(),
+    /** Actual handover instant (ISO) when it was not "now"; used only when lines get delivered. */
+    delivered_at: handoverInstantSchema,
     stage_updates: z.array(orderStageBatchRowSchema).max(500).default([]),
   })
   .superRefine((value, ctx) => {

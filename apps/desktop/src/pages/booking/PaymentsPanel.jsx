@@ -1,5 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatCurrency, formatPaymentDateTime, isDamageChargePayment, PAYMENT_TYPE, round2, todayIndiaISODate } from '@wrs/shared';
+import {
+  ACTIONS,
+  formatCurrency,
+  formatPaymentDateTime,
+  hasPermission,
+  isDamageChargePayment,
+  MODULES,
+  PAYMENT_TYPE,
+  round2,
+  todayIndiaISODate,
+} from '@wrs/shared';
 import { Plus, Printer, Trash2, Pencil } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
@@ -51,7 +61,11 @@ const PaymentsPanel = ({ order, disabled, onAddPayment, onEditPayment }) => {
   const selectedShopName = useSelectedShopName();
   const currentUser = useAuthStore((s) => s.user);
   const isShopAdmin = ['super_admin', 'shop_admin'].includes(currentUser?.role);
-  const canEditPayments = isShopAdmin;
+  // Same rules the API enforces: adding is also allowed with Booking edit (settlement takes money).
+  const canAddPayments =
+    hasPermission(currentUser, MODULES.PAYMENTS, ACTIONS.CREATE) ||
+    hasPermission(currentUser, MODULES.BOOKING, ACTIONS.EDIT);
+  const canEditPayments = hasPermission(currentUser, MODULES.PAYMENTS, ACTIONS.EDIT);
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const {
@@ -178,7 +192,7 @@ const PaymentsPanel = ({ order, disabled, onAddPayment, onEditPayment }) => {
         onClick={() => printReceipt(order, p)}
         aria-label="Print receipt"
       />
-      {isShopAdmin && EDITABLE_PAYMENT_CATEGORIES.includes(p.category) ? (
+      {canEditPayments && EDITABLE_PAYMENT_CATEGORIES.includes(p.category) ? (
         <Button
           variant="ghost"
           size="sm"
@@ -197,8 +211,8 @@ const PaymentsPanel = ({ order, disabled, onAddPayment, onEditPayment }) => {
         iconOnly
         onClick={() => requestDelete(p)}
         aria-label="Delete payment"
-        disabled={disabled || !canEditPayments}
-        title={!canEditPayments ? 'Only Shop Admin can edit/delete payments' : ''}
+        disabled={disabled || !isShopAdmin}
+        title={!isShopAdmin ? 'Only Shop Admin can delete payments' : ''}
       />
     </div>
   );
@@ -226,8 +240,8 @@ const PaymentsPanel = ({ order, disabled, onAddPayment, onEditPayment }) => {
               }
               setAddOpen(true);
             }}
-            disabled={disabled || !canEditPayments}
-            title={!canEditPayments ? 'Only Shop Admin can add/edit payments' : ''}
+            disabled={disabled || !canAddPayments}
+            title={!canAddPayments ? 'You do not have permission to add payments' : ''}
           >
             Add payment
           </Button>

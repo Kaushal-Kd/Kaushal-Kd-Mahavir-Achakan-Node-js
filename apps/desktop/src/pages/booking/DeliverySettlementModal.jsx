@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatCurrency, round2, todayIndiaISODate } from '@wrs/shared';
+import { formatCurrency, nowDatetimeLocal, round2, todayIndiaISODate } from '@wrs/shared';
 import { Info } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
@@ -11,6 +11,7 @@ import Modal from '../../components/ui/Modal.jsx';
 import { useWhatsAppOutbound } from '../../contexts/WhatsAppOutboundContext.jsx';
 import { useModalSize } from '../../hooks/useModalSize.js';
 import { ordersApi } from '../../lib/api/orders.js';
+import { indiaLocalToIso } from '../../lib/indiaLocalDateTime.js';
 import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { securityAccountsApi } from '../../lib/api/securityAccounts.js';
@@ -54,6 +55,9 @@ const DeliverySettlementModal = ({
   const [receiveAmount, setReceiveAmount] = useState('');
   const [paymentAccountId, setPaymentAccountId] = useState('');
   const [paymentDate, setPaymentDate] = useState(today);
+  // Handover time; sent only when edited so a later partial delivery keeps the first one.
+  const [deliveredAtLocal, setDeliveredAtLocal] = useState(nowDatetimeLocal);
+  const [deliveredAtEdited, setDeliveredAtEdited] = useState(false);
   const [depositStatus, setDepositStatus] = useState('unpaid');
   const [deliveryRemark, setDeliveryRemark] = useState('');
   // Extra discount to apply at delivery time (shown as +value in input; label shows total).
@@ -196,6 +200,8 @@ const DeliverySettlementModal = ({
     setSecurityAmount('');
     setReceiveAmount('');
     setPaymentDate(today());
+    setDeliveredAtLocal(nowDatetimeLocal());
+    setDeliveredAtEdited(false);
     setDiscountDraft('0');
     setDeliveryRemark('');
     setSecurityCapDraft(round2(Number(order.deposit_amount) || 0));
@@ -228,6 +234,11 @@ const DeliverySettlementModal = ({
     if (!t) return null;
     return t.slice(0, MAX_DELIVERY_REMARK);
   }, [deliveryRemark]);
+
+  const deliversAnyLineNow = useMemo(
+    () => (stageUpdates || []).some((u) => u.field === 'delivered' && u.value === true),
+    [stageUpdates]
+  );
 
   const submitMut = useMutation({
     mutationFn: async ({ discountTotal }) => {
@@ -266,6 +277,18 @@ const DeliverySettlementModal = ({
         toast.error('Select the payment date');
         throw new Error('validation');
       }
+      let deliveredAtIso;
+      if (deliversAnyLineNow && deliveredAtEdited) {
+        deliveredAtIso = indiaLocalToIso(deliveredAtLocal);
+        if (!deliveredAtIso) {
+          toast.error('Select the delivery date & time');
+          throw new Error('validation');
+        }
+        if (Date.parse(deliveredAtIso) > Date.now() + 60_000) {
+          toast.error('Delivery date & time cannot be in the future');
+          throw new Error('validation');
+        }
+      }
       const payload = {
         idempotency_key: syncService.createIdempotencyKey(),
         discount_total: round2(Number(discountTotal)),
@@ -277,6 +300,7 @@ const DeliverySettlementModal = ({
         payment_account_id: payId,
         payment_date: paymentDateIso || today(),
         delivery_remark: paymentNotes,
+        ...(deliveredAtIso ? { delivered_at: deliveredAtIso } : {}),
         stage_updates: Array.isArray(stageUpdates) ? stageUpdates : [],
       };
       return syncService.submitOrQueueDeliverySettlement(order.id, payload, {
@@ -713,6 +737,31 @@ const DeliverySettlementModal = ({
                 </span>
               </div>
             </div>
+
+            {deliversAnyLineNow ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                <div className="min-w-0">
+                  <label
+                    htmlFor="delivery-delivered-at"
+                    className="block text-[10px] font-medium text-gray-600 mb-1"
+                  >
+                    Delivery date &amp; time
+                  </label>
+                  <input
+                    id="delivery-delivered-at"
+                    type="datetime-local"
+                    required
+                    max={nowDatetimeLocal()}
+                    value={deliveredAtLocal}
+                    onChange={(e) => {
+                      setDeliveredAtLocal(e.target.value);
+                      setDeliveredAtEdited(true);
+                    }}
+                    className="input w-full h-9 py-1 px-2 text-[11px]"
+                  />
+                </div>
+              </div>
+            ) : null}
 
             <div className="min-w-0">
               <div className="flex justify-between gap-1 mb-0.5">
