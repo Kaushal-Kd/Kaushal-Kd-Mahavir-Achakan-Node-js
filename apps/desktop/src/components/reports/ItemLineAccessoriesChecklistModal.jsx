@@ -12,6 +12,7 @@ import { useModalSize } from '../../hooks/useModalSize.js';
 import { useSelectedShopName } from '../../hooks/useSelectedShopName.js';
 import { useChecklistCommand } from '../../hooks/api/useChecklistCommand.js';
 import { ordersApi } from '../../lib/api/orders.js';
+import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { getApiErrorMessage } from '../../lib/apiError.js';
 import {
@@ -72,12 +73,15 @@ const ItemLineAccessoriesChecklistModal = ({
     queryKey: ['order', orderId],
     queryFn: () => ordersApi.get(orderId).then((r) => r.data),
     enabled: Boolean(isOpen && orderId),
-    staleTime: 30_000,
+    staleTime: 0,
     // The global keep-previous placeholder would seed the draft with the previously opened bill.
     placeholderData: undefined,
   });
 
-  const order = orderQuery.data;
+  const { data: order, awaiting: orderAwaiting } = useFreshQueryData(orderQuery, {
+    active: Boolean(isOpen && orderId),
+    key: orderId,
+  });
   const checklist = useChecklistCommand(orderId);
   const { draftOrder, stageDraft, setStageDraft, conditionDraft, setConditionDraft, resetDrafts, refreshDrafts, refreshError, locked } =
     useChecklistDraftState(order, checklist.pendingEntry, { enabled: isOpen, scopeKey: `${orderId}:${orderItemId}`, refetch: orderQuery.refetch });
@@ -243,7 +247,7 @@ const ItemLineAccessoriesChecklistModal = ({
           </>
         }
       >
-        {orderQuery.isLoading ? (
+        {orderAwaiting ? (
           <p className="text-sm text-gray-500">Loading checklist…</p>
         ) : orderQuery.isError || !order ? (
           <p className="text-sm text-red-600">Could not load checklist.</p>

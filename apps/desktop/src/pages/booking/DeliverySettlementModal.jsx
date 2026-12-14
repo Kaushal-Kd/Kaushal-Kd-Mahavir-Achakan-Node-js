@@ -11,6 +11,7 @@ import Modal from '../../components/ui/Modal.jsx';
 import { useWhatsAppOutbound } from '../../contexts/WhatsAppOutboundContext.jsx';
 import { useModalSize } from '../../hooks/useModalSize.js';
 import { ordersApi } from '../../lib/api/orders.js';
+import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { securityAccountsApi } from '../../lib/api/securityAccounts.js';
 import { runDeliveryWhatsAppFlow } from '../../lib/deliveryWhatsAppFlow.js';
@@ -64,6 +65,7 @@ const DeliverySettlementModal = ({
     queryKey: ['order', 'delivery-settlement', orderId],
     queryFn: () => ordersApi.get(orderId).then((r) => r.data),
     enabled: Boolean(isOpen && orderId),
+    staleTime: 0,
   });
 
   const paymentAccountsQuery = useQuery({
@@ -78,7 +80,10 @@ const DeliverySettlementModal = ({
     enabled: Boolean(isOpen && orderId),
   });
 
-  const order = orderQuery.data;
+  const { data: order, awaiting: orderAwaiting } = useFreshQueryData(orderQuery, {
+    active: Boolean(isOpen && orderId),
+    key: orderId,
+  });
   const paymentAccounts = paymentAccountsQuery.data?.data || [];
   const securityAccounts = securityAccountsQuery.data?.data || [];
 
@@ -375,7 +380,7 @@ const DeliverySettlementModal = ({
 
   const loading =
     submitMut.isPending ||
-    orderQuery.isLoading ||
+    orderAwaiting ||
     paymentAccountsQuery.isLoading ||
     securityAccountsQuery.isLoading;
 
@@ -427,7 +432,7 @@ const DeliverySettlementModal = ({
               size="sm"
               onClick={submit}
               loading={submitMut.isPending}
-              disabled={orderQuery.isLoading}
+              disabled={orderAwaiting}
             >
               Submit
             </Button>
@@ -436,7 +441,7 @@ const DeliverySettlementModal = ({
       >
         {orderQuery.isError ? (
           <p className="text-[11px] text-red-600">Could not load order.</p>
-        ) : orderQuery.isLoading || !order ? (
+        ) : orderAwaiting || !order ? (
           <p className="text-[11px] text-gray-500">Loading…</p>
         ) : (
           <form className="space-y-3 text-[11px] leading-snug " onSubmit={submit}>

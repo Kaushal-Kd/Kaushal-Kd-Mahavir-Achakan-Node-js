@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ACTIONS,
   deliveryListDefaultStatusesCsv,
+  deliveryPendingStatusesCsv,
   formatCurrency,
   formatDate,
   formatOrderTime,
@@ -96,8 +97,8 @@ function completedHandoverRowClass(row) {
   return 'completed-handover-row';
 }
 
-/** Default delivery list: all pre-handover stages plus delivered rows. */
-const DELIVERY_LIST_ELIGIBLE_STATUSES = deliveryListDefaultStatusesCsv();
+/** Delivery list "All": every stage from booked through received (cancelled stays out). */
+const DELIVERY_LIST_ELIGIBLE_STATUSES = `${deliveryListDefaultStatusesCsv()},partially_returned,returned,closed`;
 
 const DELIVERY_STATUS_OPTIONS = [
   { value: '', label: 'All' },
@@ -114,8 +115,8 @@ const STATUS_QUERY_MAP = {
   prepared: { statuses: 'in_preparation,ready_for_delivery' },
   delivered: { status: 'delivered' },
   received: { statuses: 'received,partially_returned,returned,closed' },
-  /** Dashboard pending-delivery preset — pending plus delivered. */
-  pending_delivery: { statuses: deliveryListDefaultStatusesCsv() },
+  /** Not handed over yet; same statuses the dashboard counts. */
+  pending_delivery: { statuses: deliveryPendingStatusesCsv() },
 };
 
 const DELIVERY_STATUS_FILTER_KEYS = new Set([

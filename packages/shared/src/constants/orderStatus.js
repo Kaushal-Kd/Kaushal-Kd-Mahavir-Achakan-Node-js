@@ -108,6 +108,17 @@ export function deliveryListDefaultStatusesCsv() {
   return DELIVERY_LIST_DEFAULT_ORDER_STATUSES.join(',');
 }
 
+/** Handed over but not fully back (dashboard pending return + return list pending filter). */
+export const RETURN_PENDING_ORDER_STATUSES = Object.freeze([
+  ORDER_STATUS.DELIVERED,
+  ORDER_STATUS.PARTIALLY_RETURNED,
+]);
+
+/** @returns {string} Comma-separated statuses for the return list "Pending return" filter. */
+export function returnPendingStatusesCsv() {
+  return RETURN_PENDING_ORDER_STATUSES.join(',');
+}
+
 /** Default return list: pending return + fully returned (returned/closed sorted last in UI). */
 export const RETURN_LIST_DEFAULT_ORDER_STATUSES = Object.freeze([
   ORDER_STATUS.DELIVERED,

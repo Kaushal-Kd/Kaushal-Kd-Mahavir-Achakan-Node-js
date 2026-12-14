@@ -13,6 +13,7 @@ import { useModalSize } from '../../hooks/useModalSize.js';
 import { applyUpdatesToStageDraft, diffStageUpdates } from '../../lib/orderChecklistMerge.js';
 import { runStageTemplateWhatsApp } from '../../lib/whatsappOutbound.js';
 import { ordersApi } from '../../lib/api/orders.js';
+import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 import { syncService } from '../../services/syncService.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { classifyReturnSettlementError } from '../../lib/returnSettlementError.js';
@@ -82,6 +83,7 @@ const ReturnSettlementModal = ({
     queryKey: ['order', 'return-settlement', orderId],
     queryFn: () => ordersApi.get(orderId).then((r) => r.data),
     enabled: Boolean(isOpen && orderId),
+    staleTime: 0,
   });
 
   const paymentAccountsQuery = useQuery({
@@ -96,7 +98,10 @@ const ReturnSettlementModal = ({
     enabled: Boolean(isOpen && orderId),
   });
 
-  const order = orderQuery.data;
+  const { data: order, awaiting: orderAwaiting } = useFreshQueryData(orderQuery, {
+    active: Boolean(isOpen && orderId),
+    key: orderId,
+  });
   const damagedProductItemIds = useMemo(() => (conditionUpdates || [])
     .filter((update) => update.item_type === 'item' && update.condition === 'damage')
     .map((update) => update.item_id), [conditionUpdates]);
@@ -430,7 +435,7 @@ const ReturnSettlementModal = ({
 
   const loading =
     submitMut.isPending ||
-    orderQuery.isLoading ||
+    orderAwaiting ||
     paymentAccountsQuery.isLoading ||
     securityAccountsQuery.isLoading;
 
@@ -538,7 +543,7 @@ const ReturnSettlementModal = ({
               size="sm"
               onClick={submit}
               loading={submitMut.isPending}
-              disabled={orderQuery.isLoading || (securityRefundRequired && !securityRefundComplete)}
+              disabled={orderAwaiting || (securityRefundRequired && !securityRefundComplete)}
               title={
                 securityRefundRequired && !securityRefundComplete
                   ? `Return and charges must equal held ${formatCurrency(maxRefundNow)}`
@@ -552,7 +557,7 @@ const ReturnSettlementModal = ({
       >
         {orderQuery.isError ? (
           <p className="text-[11px] text-red-600">Could not load order.</p>
-        ) : orderQuery.isLoading || !order ? (
+        ) : orderAwaiting || !order ? (
           <p className="text-[11px] text-gray-500">Loading…</p>
         ) : (
           <div className="space-y-3 text-[11px] leading-snug">

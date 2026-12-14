@@ -11,6 +11,7 @@ import Modal from '../../components/ui/Modal.jsx';
 import { useWhatsAppOutbound } from '../../contexts/WhatsAppOutboundContext.jsx';
 import { useModalSize } from '../../hooks/useModalSize.js';
 import { ordersApi } from '../../lib/api/orders.js';
+import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { securityAccountsApi } from '../../lib/api/securityAccounts.js';
 import { invalidateOrderDomain } from '../../lib/queryInvalidation.js';
@@ -52,6 +53,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
     queryKey: ['order', orderId, 'cancel-summary'],
     queryFn: () => ordersApi.get(orderId).then((r) => r.data),
     enabled: Boolean(isOpen && orderId),
+    staleTime: 0,
   });
 
   const paymentAccountsQuery = useQuery({
@@ -66,7 +68,10 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
     enabled: Boolean(isOpen && orderId),
   });
 
-  const order = orderQuery.data;
+  const { data: order, awaiting: orderAwaiting } = useFreshQueryData(orderQuery, {
+    active: Boolean(isOpen && orderId),
+    key: orderId,
+  });
   const payments = Array.isArray(order?.payments) ? order.payments : [];
 
   const paymentAccounts = paymentAccountsQuery.data?.data || [];
@@ -251,7 +256,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
 
   const loading =
     cancelMut.isPending ||
-    orderQuery.isLoading ||
+    orderAwaiting ||
     paymentAccountsQuery.isLoading ||
     securityAccountsQuery.isLoading;
 
@@ -274,7 +279,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
             size="sm"
             onClick={submit}
             loading={cancelMut.isPending}
-            disabled={orderQuery.isLoading || !order}
+            disabled={orderAwaiting || !order}
             danger
           >
             Submit
@@ -282,7 +287,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
         </>
       }
     >
-      {orderQuery.isLoading ? (
+      {orderAwaiting ? (
         <p className="text-[11px] text-gray-500">Loading…</p>
       ) : orderQuery.isError || !order ? (
         <p className="text-[11px] text-red-600">Could not load order.</p>

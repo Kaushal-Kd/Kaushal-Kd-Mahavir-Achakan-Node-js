@@ -10,6 +10,7 @@ import {
   hasPermission,
   resolveOrderContactPhone1,
   returnListDefaultStatusesCsv,
+  returnPendingStatusesCsv,
   toLocalISODate,
 } from '@wrs/shared';
 import {
@@ -122,8 +123,8 @@ const RETURN_STATUS_OPTIONS = [
 const STATUS_QUERY_MAP = {
   delivered: { status: 'delivered' },
   received: { statuses: 'partially_returned,returned,closed' },
-  /** Dashboard pending-return preset — pending plus fully returned. */
-  pending_return: { statuses: returnListDefaultStatusesCsv() },
+  /** Out with the customer (delivered / partly back); same statuses the dashboard counts. */
+  pending_return: { statuses: returnPendingStatusesCsv() },
 };
 
 const RETURN_STATUS_FILTER_KEYS = new Set(['', 'delivered', 'received', 'pending_return']);

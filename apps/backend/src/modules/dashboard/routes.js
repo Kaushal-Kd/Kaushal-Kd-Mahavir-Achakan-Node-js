@@ -1,4 +1,4 @@
-import { ACTIONS, hasPermission, SYSTEM_LOG_MODULES, systemLogActionLabel, toLocalISODate, toIndiaYearMonth, todayIndiaISODate, DELIVERY_PENDING_ORDER_STATUSES } from '@wrs/shared';
+import { ACTIONS, hasPermission, SYSTEM_LOG_MODULES, systemLogActionLabel, toLocalISODate, toIndiaYearMonth, todayIndiaISODate, DELIVERY_PENDING_ORDER_STATUSES, RETURN_PENDING_ORDER_STATUSES } from '@wrs/shared';
 import { forbidden } from '../../utils/errors.js';
 
 import knex from '../../db/knex.js';
@@ -22,7 +22,7 @@ export default async function dashboardRoutes(fastify) {
     const itemToCollectRange = lookaheadRange(today, daySettings.itemToCollectDays);
     const itemToPrepareRange = lookaheadRange(today, daySettings.itemToPrepareDays);
 
-    const RETURN_PENDING_STATUSES = ['delivered', 'partially_returned'];
+    const RETURN_PENDING_STATUSES = RETURN_PENDING_ORDER_STATUSES;
     /** Handover done: out for rent / closed — counts toward “completed” for today’s pickup list. */
     const DELIVERY_DONE_SQL =
       "SUM(CASE WHEN status IN ('delivered', 'partially_returned', 'returned', 'closed') THEN 1 ELSE 0 END) as completed_c";

@@ -9,6 +9,7 @@ import DatePicker from '../../components/ui/DatePicker.jsx';
 import Modal from '../../components/ui/Modal.jsx';
 import { useModalSize } from '../../hooks/useModalSize.js';
 import { ordersApi } from '../../lib/api/orders.js';
+import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { paymentsApi } from '../../lib/api/payments.js';
 import { securityAccountsApi } from '../../lib/api/securityAccounts.js';
@@ -47,6 +48,7 @@ const SettlementModal = ({ isOpen, orderId, onClose, onSuccess, editPayment }) =
     queryKey: ['order', 'settlement', orderId],
     queryFn: () => ordersApi.get(orderId).then((r) => r.data),
     enabled: Boolean(isOpen && orderId),
+    staleTime: 0,
   });
 
   const paymentAccountsQuery = useQuery({
@@ -61,7 +63,10 @@ const SettlementModal = ({ isOpen, orderId, onClose, onSuccess, editPayment }) =
     enabled: Boolean(isOpen && orderId),
   });
 
-  const order = orderQuery.data;
+  const { data: order, awaiting: orderAwaiting } = useFreshQueryData(orderQuery, {
+    active: Boolean(isOpen && orderId),
+    key: orderId,
+  });
   const paymentAccounts = paymentAccountsQuery.data?.data || [];
   const securityAccounts = securityAccountsQuery.data?.data || [];
 
@@ -438,7 +443,7 @@ const SettlementModal = ({ isOpen, orderId, onClose, onSuccess, editPayment }) =
   const loading =
     submitMut.isPending ||
     editMut.isPending ||
-    orderQuery.isLoading ||
+    orderAwaiting ||
     paymentAccountsQuery.isLoading ||
     securityAccountsQuery.isLoading;
 
@@ -484,7 +489,7 @@ const SettlementModal = ({ isOpen, orderId, onClose, onSuccess, editPayment }) =
             size="sm"
             onClick={submit}
             loading={submitMut.isPending || editMut.isPending}
-            disabled={orderQuery.isLoading}
+            disabled={orderAwaiting}
           >
             {isEdit ? 'Save changes' : 'Submit'}
           </Button>
@@ -493,7 +498,7 @@ const SettlementModal = ({ isOpen, orderId, onClose, onSuccess, editPayment }) =
     >
       {orderQuery.isError ? (
         <p className="text-sm text-red-600">Could not load order.</p>
-      ) : orderQuery.isLoading || !order ? (
+      ) : orderAwaiting || !order ? (
         <p className="text-sm text-gray-500">Loading…</p>
       ) : (
         <form className="space-y-2 text-[10px] leading-tight" onSubmit={submit}>

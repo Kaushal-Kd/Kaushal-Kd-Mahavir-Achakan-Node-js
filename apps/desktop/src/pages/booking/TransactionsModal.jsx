@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import Modal from '../../components/ui/Modal.jsx';
 import TableHeaderLabel from '../../components/ui/TableHeaderLabel.jsx';
 import { ordersApi } from '../../lib/api/orders.js';
+import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { securityAccountsApi } from '../../lib/api/securityAccounts.js';
 
@@ -119,6 +120,7 @@ const TransactionsModal = ({ isOpen, orderId, onClose }) => {
     queryKey: ['order', orderId, 'transactions-modal'],
     queryFn: () => ordersApi.get(orderId).then((r) => r.data),
     enabled: Boolean(isOpen && orderId),
+    staleTime: 0,
   });
   const paymentAccountsQuery = useQuery({
     queryKey: ['payment-accounts'],
@@ -140,7 +142,10 @@ const TransactionsModal = ({ isOpen, orderId, onClose }) => {
     [securityAccountsQuery.data?.data]
   );
 
-  const order = orderQuery.data;
+  const { data: order, awaiting: orderAwaiting } = useFreshQueryData(orderQuery, {
+    active: Boolean(isOpen && orderId),
+    key: orderId,
+  });
   const { paymentRows, depositRows } = useMemo(() => {
     const payments = (Array.isArray(order?.payments) ? order.payments : []).filter((p) => !p.is_deleted);
     const deposit = [];
@@ -164,7 +169,7 @@ const TransactionsModal = ({ isOpen, orderId, onClose }) => {
       size="xl"
       title={order ? `Transactions · ${order.order_number}` : 'Transactions'}
     >
-      {orderQuery.isLoading ? (
+      {orderAwaiting ? (
         <div className="text-sm text-gray-500 py-4">Loading transactions…</div>
       ) : orderQuery.isError || !order ? (
         <div className="text-sm text-red-600 py-4">Could not load transactions.</div>

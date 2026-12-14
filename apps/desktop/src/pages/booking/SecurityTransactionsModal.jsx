@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import Modal from '../../components/ui/Modal.jsx';
 import TableHeaderLabel from '../../components/ui/TableHeaderLabel.jsx';
 import { ordersApi } from '../../lib/api/orders.js';
+import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 
 const SECURITY_CATEGORIES = new Set(['deposit', 'deposit_refund']);
 
@@ -27,9 +28,13 @@ const SecurityTransactionsModal = ({ isOpen, orderId, onClose, titlePrefix }) =>
     queryKey: ['order', orderId, 'security-transactions'],
     queryFn: () => ordersApi.get(orderId).then((r) => r.data),
     enabled: Boolean(isOpen && orderId),
+    staleTime: 0,
   });
 
-  const order = orderQuery.data;
+  const { data: order, awaiting: orderAwaiting } = useFreshQueryData(orderQuery, {
+    active: Boolean(isOpen && orderId),
+    key: orderId,
+  });
   const rows = useMemo(() => {
     const payments = Array.isArray(order?.payments) ? order.payments : [];
     return payments
@@ -45,7 +50,7 @@ const SecurityTransactionsModal = ({ isOpen, orderId, onClose, titlePrefix }) =>
       size="md"
       title={order ? `${titlePrefix} · Bill No: ${order.order_number}` : titlePrefix}
     >
-      {orderQuery.isLoading ? (
+      {orderAwaiting ? (
         <div className="text-[11px] text-gray-500 py-4">Loading…</div>
       ) : orderQuery.isError || !order ? (
         <div className="text-[11px] text-red-600 py-4">Could not load security transactions.</div>
