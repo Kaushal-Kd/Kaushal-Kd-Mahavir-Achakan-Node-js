@@ -240,11 +240,14 @@ export default function SecurityChargeFundsModal({
             ].map((opt) => (
               <label
                 key={opt.value}
+                htmlFor={`missing-action-${opt.value}`}
+                aria-label={`${opt.title}: ${opt.text}`}
                 className={`flex cursor-pointer items-start gap-2 rounded border p-2 text-sm ${
                   missingAction === opt.value ? 'border-brand bg-brand/5' : 'border-gray-200'
                 }`}
               >
                 <input
+                  id={`missing-action-${opt.value}`}
                   type="radio"
                   name="missing-action"
                   className="mt-0.5"
