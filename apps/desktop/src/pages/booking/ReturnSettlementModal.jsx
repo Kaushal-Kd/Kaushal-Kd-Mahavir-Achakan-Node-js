@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatCurrency, round2, todayIndiaISODate } from '@wrs/shared';
+import { formatCurrency, nowDatetimeLocal, round2, todayIndiaISODate } from '@wrs/shared';
 import { Info } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,6 +14,7 @@ import { applyUpdatesToStageDraft, diffStageUpdates } from '../../lib/orderCheck
 import { runStageTemplateWhatsApp } from '../../lib/whatsappOutbound.js';
 import { ordersApi } from '../../lib/api/orders.js';
 import useFreshQueryData from '../../hooks/useFreshQueryData.js';
+import { indiaLocalToIso } from '../../lib/indiaLocalDateTime.js';
 import { syncService } from '../../services/syncService.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { classifyReturnSettlementError } from '../../lib/returnSettlementError.js';
@@ -75,6 +76,9 @@ const ReturnSettlementModal = ({
   const submissionRef = useRef(null);
   const [discountDraft, setDiscountDraft] = useState('0');
   const [returnRemark, setReturnRemark] = useState('');
+  // Return time; sent only when edited so a later partial return keeps the first one.
+  const [returnedAtLocal, setReturnedAtLocal] = useState(nowDatetimeLocal);
+  const [returnedAtEdited, setReturnedAtEdited] = useState(false);
   const [createReminder, setCreateReminder] = useState(false);
   const [reminderAt, setReminderAt] = useState(nowReminderDatetimeLocal);
   const [securityTxOpen, setSecurityTxOpen] = useState(false);
@@ -237,6 +241,8 @@ const ReturnSettlementModal = ({
     setPaymentDate(today());
     setDiscountDraft('0');
     setReturnRemark('');
+    setReturnedAtLocal(nowDatetimeLocal());
+    setReturnedAtEdited(false);
     setSecurityRefundAmount('');
     setCreateReminder(false);
     setReminderAt(nowReminderDatetimeLocal());
@@ -280,6 +286,14 @@ const ReturnSettlementModal = ({
     if (hasActiveSecurityAccounts) setRefundVia(REFUND_VIA_SECURITY);
     else if (hasLedgerBankCash) setRefundVia(REFUND_VIA_BANK_CASH);
   }, [isOpen, hasActiveSecurityAccounts, hasLedgerBankCash]);
+
+  const receivesAnyLineNow = useMemo(() => {
+    let updates = Array.isArray(stageUpdates) ? stageUpdates : [];
+    if (updates.length === 0 && stageDraftAfter && order) {
+      updates = diffStageUpdates(order, stageDraftAfter);
+    }
+    return updates.some((u) => u.field === 'received' && u.value === true);
+  }, [stageUpdates, stageDraftAfter, order]);
 
   const submitMut = useMutation({
     mutationFn: async () => {
@@ -359,6 +373,22 @@ const ReturnSettlementModal = ({
       if (updates.length === 0 && stageDraftAfter) {
         updates = diffStageUpdates(order, stageDraftAfter);
       }
+      let returnedAtIso;
+      if (returnedAtEdited && updates.some((u) => u.field === 'received' && u.value === true)) {
+        returnedAtIso = indiaLocalToIso(returnedAtLocal);
+        if (!returnedAtIso) {
+          toast.error('Select the return date & time');
+          throw new Error('validation');
+        }
+        if (Date.parse(returnedAtIso) > Date.now() + 60_000) {
+          toast.error('Return date & time cannot be in the future');
+          throw new Error('validation');
+        }
+        if (order.delivered_at && Date.parse(returnedAtIso) < Date.parse(order.delivered_at)) {
+          toast.error('Return date & time cannot be before the delivery date & time');
+          throw new Error('validation');
+        }
+      }
       const reminder = createReminder ? datetimeLocalToReminderFields(reminderAt) : null;
       const payload = {
         discount_total: discountTotalDraft,
@@ -378,6 +408,7 @@ const ReturnSettlementModal = ({
         condition_retain_amount: retainedConditionCharge,
         condition_updates: conditionUpdates || [],
         reminder,
+        ...(returnedAtIso ? { returned_at: returnedAtIso } : {}),
         stage_updates: updates,
       };
       const fingerprint = JSON.stringify(payload);
@@ -831,6 +862,31 @@ const ReturnSettlementModal = ({
                     ))}
                   </select>
                 ) : null}
+              </div>
+            ) : null}
+
+            {receivesAnyLineNow ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                <div className="min-w-0">
+                  <label
+                    htmlFor="return-settlement-returned-at"
+                    className="block text-[10px] font-medium text-gray-600 mb-1"
+                  >
+                    Return date &amp; time
+                  </label>
+                  <input
+                    id="return-settlement-returned-at"
+                    type="datetime-local"
+                    required
+                    max={nowDatetimeLocal()}
+                    value={returnedAtLocal}
+                    onChange={(e) => {
+                      setReturnedAtLocal(e.target.value);
+                      setReturnedAtEdited(true);
+                    }}
+                    className="input w-full h-9 py-1 px-2 text-[11px]"
+                  />
+                </div>
               </div>
             ) : null}
 

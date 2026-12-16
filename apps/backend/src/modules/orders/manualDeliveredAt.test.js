@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { applyManualDeliveredAt } from './service.js';
+import { applyManualDeliveredAt, applyManualReturnedAt } from './service.js';
 
-function fakeTrx() {
+function fakeTrx(orderRow = { status: 'delivered' }) {
   const calls = [];
   const builder = (table) => {
     const q = {
@@ -16,7 +16,7 @@ function fakeTrx() {
         calls.push({ table, patch });
         return Promise.resolve(1);
       },
-      first: () => Promise.resolve({ status: 'delivered' }),
+      first: () => Promise.resolve(orderRow),
     };
     return q;
   };
@@ -39,6 +39,29 @@ test('stamps delivered product lines and the handed-over order', async () => {
   ]);
   assert.deepEqual(calls.find((c) => c.ids)?.ids, ['i1']);
   const updates = calls.filter((c) => c.patch).map((c) => [c.table, c.patch.delivered_at.toISOString()]);
+  assert.deepEqual(updates, [
+    ['order_items', at],
+    ['orders', at],
+  ]);
+});
+
+test('rejects a return time before the delivery time', async () => {
+  const { trx } = fakeTrx({ status: 'returned', delivered_at: '2026-12-13T05:00:00.000Z' });
+  await assert.rejects(
+    () => applyManualReturnedAt(trx, 's', 'o', '2026-12-12T05:00:00.000Z', []),
+    /before the delivery/
+  );
+});
+
+test('stamps received product lines and the fully returned order', async () => {
+  const { trx, calls } = fakeTrx({ status: 'returned', delivered_at: '2026-12-10T05:00:00.000Z' });
+  const at = '2026-12-13T05:00:00.000Z';
+  await applyManualReturnedAt(trx, 's', 'o', at, [
+    { item_id: 'i1', item_type: 'item', field: 'received', value: true },
+    { item_id: 'a1', item_type: 'accessory', field: 'received', value: true },
+  ]);
+  assert.deepEqual(calls.find((c) => c.ids)?.ids, ['i1']);
+  const updates = calls.filter((c) => c.patch).map((c) => [c.table, Object.values(c.patch)[0].toISOString()]);
   assert.deepEqual(updates, [
     ['order_items', at],
     ['orders', at],

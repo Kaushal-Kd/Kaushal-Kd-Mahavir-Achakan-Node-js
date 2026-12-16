@@ -80,6 +80,7 @@ const ItemsChecklistModal = ({ isOpen, orderId, onClose, onRequireSettlement }) 
   const checklist = useChecklistCommand(orderId);
   const {
     draftOrder,
+    draftReady,
     stageDraft,
     setStageDraft,
     conditionDraft,
@@ -417,7 +418,7 @@ const ItemsChecklistModal = ({ isOpen, orderId, onClose, onRequireSettlement }) 
           </>
         }
       >
-        {orderAwaiting ? (
+        {orderAwaiting || (order && !draftReady) ? (
           <p className="text-sm text-gray-500">Loading checklist…</p>
         ) : orderQuery.isError || !order ? (
           <p className="text-sm text-red-600">Could not load checklist.</p>

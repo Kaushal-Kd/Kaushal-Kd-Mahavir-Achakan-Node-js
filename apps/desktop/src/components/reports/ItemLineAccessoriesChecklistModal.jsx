@@ -83,8 +83,8 @@ const ItemLineAccessoriesChecklistModal = ({
     key: orderId,
   });
   const checklist = useChecklistCommand(orderId);
-  const { draftOrder, stageDraft, setStageDraft, conditionDraft, setConditionDraft, resetDrafts, refreshDrafts, refreshError, locked } =
-    useChecklistDraftState(order, checklist.pendingEntry, { enabled: isOpen, scopeKey: `${orderId}:${orderItemId}`, refetch: orderQuery.refetch });
+  const { draftOrder, draftReady, stageDraft, setStageDraft, conditionDraft, setConditionDraft, resetDrafts, refreshDrafts, refreshError, locked } =
+    useChecklistDraftState(order, checklist.pendingEntry, { enabled: isOpen, scopeKey: `${orderId}:${orderItemId}`, orderId, refetch: orderQuery.refetch });
   const paymentAccountsQuery = useQuery({ queryKey: ['payment-accounts'],
     queryFn: () => paymentAccountsApi.list(), enabled: isOpen });
   const paymentAccountOptions = paymentAccountsQuery.data?.data || [];
@@ -247,7 +247,7 @@ const ItemLineAccessoriesChecklistModal = ({
           </>
         }
       >
-        {orderAwaiting ? (
+        {orderAwaiting || (order && !draftReady) ? (
           <p className="text-sm text-gray-500">Loading checklist…</p>
         ) : orderQuery.isError || !order ? (
           <p className="text-sm text-red-600">Could not load checklist.</p>

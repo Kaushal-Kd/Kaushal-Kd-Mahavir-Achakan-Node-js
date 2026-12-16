@@ -4130,6 +4130,38 @@ export async function applyManualDeliveredAt(trx, shopId, orderId, deliveredAtIs
   }
 }
 
+const RETURNED_STATUSES = new Set(['returned', 'closed']);
+
+/**
+ * Same as applyManualDeliveredAt for returns: stamps the lines received in this settlement
+ * and, once everything is back, the order's returned_at.
+ */
+export async function applyManualReturnedAt(trx, shopId, orderId, returnedAtIso, stageUpdates) {
+  const at = new Date(returnedAtIso);
+  if (Number.isNaN(at.getTime())) throw badRequest('Invalid return date & time');
+  if (at.getTime() > Date.now() + DELIVERED_AT_FUTURE_SLACK_MS) {
+    throw badRequest('Return date & time cannot be in the future');
+  }
+  const row = await trx('orders')
+    .where({ id: orderId, shop_id: shopId })
+    .first('status', 'delivered_at');
+  if (row?.delivered_at && at.getTime() < new Date(row.delivered_at).getTime()) {
+    throw badRequest('Return date & time cannot be before the delivery date & time');
+  }
+  const itemIds = (stageUpdates || [])
+    .filter((u) => u.field === 'received' && u.value === true && u.item_type !== 'accessory')
+    .map((u) => u.item_id);
+  if (itemIds.length) {
+    await trx('order_items')
+      .where({ order_id: orderId, shop_id: shopId })
+      .whereIn('id', itemIds)
+      .update({ received_at: at });
+  }
+  if (row && RETURNED_STATUSES.has(row.status)) {
+    await trx('orders').where({ id: orderId, shop_id: shopId }).update({ returned_at: at });
+  }
+}
+
 export async function settleOrderDelivery(shopId, orderId, payload, userId) {
   try {
     return await orderTransaction(async (trx) => {
@@ -4541,6 +4573,13 @@ export async function settleOrderReturn(shopId, orderId, payload, userId) {
       round2(Number(payload.discount_total || 0)) !== currentDiscount
     ) {
       await recomputeOrderPayment(trx, shopId, orderId);
+    }
+
+    const receivesAnyLine = payload.stage_updates.some(
+      (u) => u.field === 'received' && u.value === true
+    );
+    if (receivesAnyLine && payload.returned_at) {
+      await applyManualReturnedAt(trx, shopId, orderId, payload.returned_at, payload.stage_updates);
     }
 
     const result = {

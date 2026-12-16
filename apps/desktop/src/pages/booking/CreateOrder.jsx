@@ -540,6 +540,8 @@ const CreateOrder = ({ mode, orderId }) => {
   const skipDraftPersistRef = useRef(false);
   const draftRestoreKeepLinesRef = useRef(false);
   const draftLinesHydratedRef = useRef(false);
+  // Set once the booking is created so unmount/autosave flushes cannot re-create its draft.
+  const bookingCreatedRef = useRef(false);
   const justStartedBlankDraftRef = useRef(false);
   const quickBillHandoffAppliedRef = useRef(false);
   const customOrderHandoffAppliedRef = useRef(false);
@@ -1787,6 +1789,7 @@ const CreateOrder = ({ mode, orderId }) => {
 
   const flushBookingDraftToStorage = useCallback((options = {}) => {
     const force = options.force === true;
+    if (bookingCreatedRef.current) return false;
     if (skipDraftPersistRef.current && !force) return false;
     if (!force && getActiveDraftId() && !draftLinesHydratedRef.current) return false;
     const snap = buildBookingDraftSnapshot();
@@ -1847,6 +1850,7 @@ const CreateOrder = ({ mode, orderId }) => {
   const handleStartNewBookingDraft = useCallback(() => {
     flushBookingDraftToStorage();
     const newId = createLocalId();
+    bookingCreatedRef.current = false;
     skipDraftPersistRef.current = true;
     justStartedBlankDraftRef.current = true;
     lockDraftFormDefaultsRef.current = false;
@@ -2007,6 +2011,7 @@ const CreateOrder = ({ mode, orderId }) => {
         }
       }
       if (!isEditMode) {
+        bookingCreatedRef.current = true;
         try {
           sessionStorage.removeItem('wrs.quickBillDraft');
         } catch {
@@ -2021,16 +2026,17 @@ const CreateOrder = ({ mode, orderId }) => {
           clearCustomOrderBookingHandoff();
           customOrderHandoffIdRef.current = null;
         }
-        const draftId = bookingDraftIdRef.current;
+        const draftId = bookingDraftIdRef.current || getActiveDraftId();
         if (draftId) {
           try {
             removeBookingDraft(draftId);
           } catch {
             /* ignore */
           }
-          setBookingDraftId(null);
-          persistActiveDraftStorageKey(null);
         }
+        bookingDraftIdRef.current = null;
+        setBookingDraftId(null);
+        persistActiveDraftStorageKey(null);
       }
       const oid = orderId || resp?.data?.id;
       toast.success(
@@ -4003,6 +4009,9 @@ const CreateOrder = ({ mode, orderId }) => {
 
     skipDraftPersistRef.current = true;
     quickBillHandoffAppliedRef.current = true;
+    // Lines come from the cart, not a stored draft; without this, autosave stops after the
+    // first save and items added later are lost when the user leaves and comes back.
+    draftLinesHydratedRef.current = true;
 
     if (parsed.customer && typeof parsed.customer === 'object') pickCustomer(parsed.customer);
     setQuickBillDraftIds(Array.isArray(parsed.draft_ids) ? parsed.draft_ids.filter(Boolean) : []);
@@ -4076,6 +4085,7 @@ const CreateOrder = ({ mode, orderId }) => {
     customOrderHandoffAppliedRef.current = true;
     customOrderHandoffIdRef.current = handoff.custom_order_id;
     draftHydrateDoneRef.current = true;
+    draftLinesHydratedRef.current = true;
     setBookingDateTime(bookingDateTimeForConvert());
     if (!handoff.product_id) {
       window.setTimeout(() => {
@@ -4279,6 +4289,7 @@ const CreateOrder = ({ mode, orderId }) => {
     setProductOpen(false);
     setFieldErrors({});
 
+    bookingCreatedRef.current = false;
     skipDraftPersistRef.current = true;
     justStartedBlankDraftRef.current = true;
     persistActiveDraftStorageKey(null);

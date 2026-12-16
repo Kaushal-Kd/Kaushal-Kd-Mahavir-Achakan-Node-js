@@ -101,8 +101,19 @@ export function draftsFromPendingChecklist(order, payload) {
   return { conditionDraft, stageDraft: applyUpdatesToStageDraft(order, payload?.stage_updates || []) };
 }
 
+function orderLineSignature(order) {
+  const ids = [...(order?.items || []), ...(order?.accessories || [])].map((row) => String(row?.id));
+  return ids.sort().join(',');
+}
+
 /** Keep the original base until an explicit reset or a confirmed pending command finishes. */
-export function useChecklistDraftState(order, pendingEntry, { enabled = true, scopeKey = order?.id, refetch } = {}) {
+export function useChecklistDraftState(
+  rawOrder,
+  pendingEntry,
+  { enabled = true, scopeKey = rawOrder?.id, orderId = scopeKey, refetch } = {}
+) {
+  // Never let another bill's data seed or show in this checklist.
+  const order = rawOrder && orderId && String(rawOrder.id) === String(orderId) ? rawOrder : null;
   const [draftOrder, setDraftOrder] = useState(null);
   const [stageDraft, setStageDraft] = useState(null);
   const [conditionDraft, setConditionDraft] = useState(null);
@@ -144,6 +155,13 @@ export function useChecklistDraftState(order, pendingEntry, { enabled = true, sc
       active.current = { scope: scopeKey, pendingId: null, base: order };
       setRefreshingDraft(false);
       resetDrafts(order);
+    } else if (
+      !pendingEntry &&
+      !active.current.pendingId &&
+      orderLineSignature(order) !== orderLineSignature(active.current.base)
+    ) {
+      // The booking's lines changed since the draft was taken; show the booking as it is now.
+      resetDrafts(order);
     }
     if (pendingEntry) {
       if (active.current.pendingId !== pendingEntry.id) {
@@ -158,6 +176,7 @@ export function useChecklistDraftState(order, pendingEntry, { enabled = true, sc
       } else resetDrafts(order);
     }
   }, [enabled, scopeKey, order, pendingEntry, refetch, refreshDrafts, resetDrafts]);
-  return { draftOrder: draftOrder || order, stageDraft, setStageDraft, conditionDraft, setConditionDraft,
+  const scopedDraft = draftOrder && String(draftOrder.id) === String(orderId) ? draftOrder : null;
+  return { draftOrder: scopedDraft || order, draftReady: Boolean(order && scopedDraft && stageDraft), stageDraft, setStageDraft, conditionDraft, setConditionDraft,
     resetDrafts, refreshDrafts, refreshingDraft, refreshError, locked: Boolean(pendingEntry) || refreshingDraft || Boolean(refreshError) };
 }

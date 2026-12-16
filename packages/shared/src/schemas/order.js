@@ -416,6 +416,8 @@ export const orderReturnSettlementBodySchema = z
       })
       .nullable()
       .optional(),
+    /** Actual return instant (ISO) when it was not "now"; used only when lines get received. */
+    returned_at: handoverInstantSchema,
     stage_updates: z.array(orderStageBatchRowSchema).max(500).default([]),
   })
   .superRefine((value, ctx) => {
