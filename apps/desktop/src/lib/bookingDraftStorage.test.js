@@ -195,3 +195,53 @@ describe('upsertBookingDraft', () => {
     assert.ok(memory.get(LIST_KEY));
   });
 });
+
+describe('shop scoping and sync hooks', () => {
+  it('shows only the selected shop drafts and keeps other shops on write', async () => {
+    const storage = await import('./bookingDraftStorage.js');
+    installMemoryStorage();
+    memory.clear();
+    memory.set(
+      LIST_KEY,
+      JSON.stringify([
+        { id: 'a', shopId: 's1', snapshot: { lines: [] } },
+        { id: 'b', shopId: 's2', snapshot: { lines: [] } },
+        { id: 'legacy', snapshot: { lines: [] } },
+      ])
+    );
+    storage.setBookingDraftShopResolver(() => 's1');
+    assert.deepEqual(storage.readDraftList().map((r) => r.id), ['a', 'legacy']);
+    storage.writeDraftList(storage.readDraftList().filter((r) => r.id !== 'a'));
+    assert.deepEqual(JSON.parse(memory.get(LIST_KEY)).map((r) => r.id).sort(), ['b', 'legacy']);
+    storage.setBookingDraftShopResolver(null);
+  });
+
+  it('reports saves and deletes to the sync layer', async () => {
+    const storage = await import('./bookingDraftStorage.js');
+    installMemoryStorage();
+    memory.clear();
+    const events = [];
+    storage.setBookingDraftSyncHooks({
+      onUpsert: (id) => events.push(['up', id]),
+      onRemove: (id) => events.push(['rm', id]),
+    });
+    storage.upsertBookingDraft({ id: 'x', title: 'Ravi', snapshot: { lines: [{ name_snapshot: 'A' }] } });
+    storage.removeBookingDraft('x');
+    storage.setBookingDraftSyncHooks(null);
+    assert.deepEqual(events, [['up', 'x'], ['rm', 'x']]);
+  });
+
+  it('never merges into a draft another user started', async () => {
+    const storage = await import('./bookingDraftStorage.js');
+    installMemoryStorage();
+    memory.clear();
+    memory.set(
+      LIST_KEY,
+      JSON.stringify([{ id: 'theirs', title: 'Ravi', createdBy: 'u2', snapshot: { customer: { id: 'c1' }, lines: [] } }])
+    );
+    storage.setBookingDraftUserResolver(() => 'u1');
+    const id = storage.resolveReusableBookingDraftId({ id: 'mine', snapshot: { customer: { id: 'c1' } }, title: 'Ravi' });
+    storage.setBookingDraftUserResolver(null);
+    assert.equal(id, 'mine');
+  });
+});

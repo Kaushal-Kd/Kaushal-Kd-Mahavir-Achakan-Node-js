@@ -1,7 +1,7 @@
 import { formatDateTime } from '@wrs/shared';
 import { ClipboardList, FilePlus2, Save, Trash2 } from 'lucide-react';
 import PropTypes from 'prop-types';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import Button from '../ui/Button.jsx';
@@ -13,6 +13,7 @@ import {
   removeBookingDraft,
   setActiveDraftId,
 } from '../../lib/bookingDraftStorage.js';
+import { BOOKING_DRAFTS_CHANGED_EVENT, pullBookingDrafts } from '../../lib/bookingDraftSync.js';
 import { toast } from '../../stores/uiStore.js';
 
 function formatDraftSavedTime(updatedAt) {
@@ -62,6 +63,26 @@ const BookingDraftActions = ({
   const [draftsModalOpen, setDraftsModalOpen] = useState(false);
   const [draftToDelete, setDraftToDelete] = useState(null);
   const [draftListTick, setDraftListTick] = useState(0);
+  const [draftsLoading, setDraftsLoading] = useState(false);
+
+  useEffect(() => {
+    const onChanged = () => setDraftListTick((t) => t + 1);
+    window.addEventListener(BOOKING_DRAFTS_CHANGED_EVENT, onChanged);
+    void pullBookingDrafts();
+    return () => window.removeEventListener(BOOKING_DRAFTS_CHANGED_EVENT, onChanged);
+  }, []);
+
+  useEffect(() => {
+    if (!draftsModalOpen) return undefined;
+    let cancelled = false;
+    setDraftsLoading(true);
+    pullBookingDrafts({ force: true }).finally(() => {
+      if (!cancelled) setDraftsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [draftsModalOpen]);
 
   const navigateActiveDraftId = mode === 'navigate' ? getActiveDraftId() : null;
 
@@ -183,7 +204,7 @@ const BookingDraftActions = ({
       <Modal
         isOpen={draftsModalOpen}
         onClose={() => setDraftsModalOpen(false)}
-        title="Booking drafts (this device)"
+        title="Booking drafts"
         size="md"
         footer={
           <Button variant="secondary" size="sm" onClick={() => setDraftsModalOpen(false)}>
@@ -192,7 +213,8 @@ const BookingDraftActions = ({
         }
       >
         <p className="text-xs text-gray-600 mb-2 leading-snug">
-          Drafts are stored in this browser only. Submitting a booking clears the active draft. Use{' '}
+          Drafts are shared with everyone in this shop and open on any computer. Creating the booking
+          removes its draft.{draftsLoading ? ' Refreshing…' : ''} Use{' '}
           <span className="font-medium text-gray-800">New draft</span> to save what you have here and start another
           booking from scratch.
         </p>
@@ -208,6 +230,8 @@ const BookingDraftActions = ({
                   <div className="text-xs font-medium text-gray-900 truncate">{d.title || 'Draft'}</div>
                   <div className="text-[11px] text-gray-500 tabular-nums">
                     {formatDraftSavedTime(d.updatedAt) || '—'}
+                    {d.userName ? <span className="ml-1.5">· by {d.userName}</span> : null}
+                    {d.dirty ? <span className="ml-1.5 text-yellow-700">· Not synced yet</span> : null}
                     {displayActiveDraftId === d.id ? (
                       <span className="ml-1.5 text-brand font-semibold">· Active</span>
                     ) : null}

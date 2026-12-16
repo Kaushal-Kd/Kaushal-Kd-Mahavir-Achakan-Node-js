@@ -60,15 +60,68 @@ export function compactBookingDraftSnapshot(snapshot) {
   return { ...compact, v: SNAPSHOT_VERSION };
 }
 
-export function readDraftList() {
+let syncHooks = {};
+let resolveShopId = () => null;
+let resolveUserId = () => null;
+
+/** Server sync registers here so local saves/deletes are pushed without a circular import. */
+export function setBookingDraftSyncHooks(hooks) {
+  syncHooks = hooks || {};
+}
+
+export function setBookingDraftShopResolver(fn) {
+  resolveShopId = typeof fn === 'function' ? fn : () => null;
+}
+
+export function setBookingDraftUserResolver(fn) {
+  resolveUserId = typeof fn === 'function' ? fn : () => null;
+}
+
+/** Same-customer/same-title merging must never touch a draft another user started. */
+function isOwnDraft(row) {
+  let userId = null;
+  try {
+    userId = resolveUserId() || null;
+  } catch {
+    userId = null;
+  }
+  return !row?.createdBy || !userId || row.createdBy === userId;
+}
+
+export function currentDraftShopId() {
+  try {
+    return resolveShopId() || null;
+  } catch {
+    return null;
+  }
+}
+
+function readAllDraftRows() {
   if (typeof localStorage === 'undefined') return [];
   const parsed = safeParse(localStorage.getItem(LIST_KEY));
   return Array.isArray(parsed) ? parsed : [];
 }
 
+function belongsToShop(row, shopId) {
+  return !shopId || !row?.shopId || row.shopId === shopId;
+}
+
+/** Drafts of the selected shop (rows saved before shop tagging count for every shop). */
+export function readDraftList() {
+  const shopId = currentDraftShopId();
+  return readAllDraftRows().filter((row) => belongsToShop(row, shopId));
+}
+
+/** Replace the selected shop's drafts; other shops' drafts on this device are kept. */
 export function writeDraftList(list) {
   if (typeof localStorage === 'undefined') return false;
-  const rows = Array.isArray(list) ? list : [];
+  const shopId = currentDraftShopId();
+  const scoped = Array.isArray(list) ? list : [];
+  const keepIds = new Set(scoped.map((row) => row?.id));
+  const others = readAllDraftRows().filter(
+    (row) => !belongsToShop(row, shopId) && !keepIds.has(row?.id)
+  );
+  const rows = [...scoped, ...others];
   const persist = (next) => {
     localStorage.setItem(LIST_KEY, JSON.stringify(next));
   };
@@ -139,20 +192,22 @@ export function resolveReusableBookingDraftId({ id, snapshot, title } = {}) {
 
   const customerId = String(snapshot?.customer?.id || '').trim();
   if (customerId) {
-    const match = list.find((d) => String(d.snapshot?.customer?.id || '').trim() === customerId);
+    const match = list.find(
+      (d) => isOwnDraft(d) && String(d.snapshot?.customer?.id || '').trim() === customerId
+    );
     if (match?.id) return match.id;
   }
 
   const label = normalizeDraftIdentityKey(title || draftLabelFromSnapshot(snapshot));
   if (!isGenericDraftTitle(label)) {
-    const match = list.find((d) => normalizeDraftIdentityKey(d.title) === label);
+    const match = list.find((d) => isOwnDraft(d) && normalizeDraftIdentityKey(d.title) === label);
     if (match?.id) return match.id;
   }
   return sid || null;
 }
 
 function isOverlappingBookingDraft(row, { keepId, customerId, identity }) {
-  if (!row?.id || row.id === keepId) return false;
+  if (!row?.id || row.id === keepId || !isOwnDraft(row)) return false;
   if (customerId && String(row.snapshot?.customer?.id || '').trim() === customerId) return true;
   if (!isGenericDraftTitle(identity) && normalizeDraftIdentityKey(row.title) === identity) {
     return true;
@@ -177,7 +232,8 @@ export function upsertBookingDraft({ id, title, snapshot }) {
 
   const customerId = String(compactSnap?.customer?.id || '').trim();
   const identity = normalizeDraftIdentityKey(label);
-  const list = readDraftList().filter((d) => {
+  const before = readDraftList();
+  const list = before.filter((d) => {
     if (d.id === resolvedId) return true;
     if (id && d.id === id && id !== resolvedId) return false;
     return !isOverlappingBookingDraft(d, { keepId: resolvedId, customerId, identity });
@@ -189,6 +245,8 @@ export function upsertBookingDraft({ id, title, snapshot }) {
     title: label,
     updatedAt: now,
     snapshot: compactSnap,
+    shopId: currentDraftShopId() || (idx >= 0 ? list[idx].shopId : null) || null,
+    dirty: true,
   };
   if (idx >= 0) {
     list[idx] = { ...list[idx], ...row };
@@ -196,7 +254,13 @@ export function upsertBookingDraft({ id, title, snapshot }) {
     list.unshift(row);
   }
   const ok = writeDraftList(pruneDraftList(list));
-  return ok ? row : null;
+  if (!ok) return null;
+  const keptIds = new Set(list.map((d) => d.id));
+  for (const d of before) {
+    if (!keptIds.has(d.id)) syncHooks.onRemove?.(d.id);
+  }
+  syncHooks.onUpsert?.(resolvedId);
+  return row;
 }
 
 export function removeBookingDraft(id) {
@@ -207,6 +271,7 @@ export function removeBookingDraft(id) {
   if (getActiveDraftId() === sid) {
     setActiveDraftId(null);
   }
+  syncHooks.onRemove?.(sid);
 }
 
 export function draftLabelFromSnapshot(snapshot) {

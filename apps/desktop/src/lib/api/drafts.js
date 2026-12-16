@@ -11,6 +11,7 @@ export const draftsApi = {
   list: (params) => api.get('/drafts', { params }).then(unwrap),
   create: (payload) => api.post('/drafts', payload).then(unwrap),
   update: (id, payload) => api.put(`/drafts/${id}`, payload).then(unwrap),
+  upsert: (id, payload) => api.post(`/drafts/${id}/upsert`, payload).then(unwrap),
   remove: (id, body) => deleteWithAdminPassword('/drafts', id, body),
   bulkDelete: (payload) => api.post('/drafts/bulk-delete', payload).then(unwrap),
 };

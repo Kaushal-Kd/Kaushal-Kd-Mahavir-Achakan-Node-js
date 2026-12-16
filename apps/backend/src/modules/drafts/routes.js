@@ -4,7 +4,10 @@ import {
   deleteDrafts,
   listDrafts,
   updateDraft,
+  upsertDraft,
 } from './service.js';
+import { draftUpsertBodySchema, draftUpsertParamsSchema } from './schema.js';
+import { validate } from '../../utils/validate.js';
 
 /**
  * Drafts API — used for things like the shared availability cart on the
@@ -41,6 +44,14 @@ export default async function draftRoutes(fastify) {
 
   fastify.put('/:id', async (request) => {
     const data = await updateDraft(request.shopId, request.params.id, request.body || {});
+    return { ok: true, data };
+  });
+
+  // POST so it needs Booking create (same as making a booking), not Booking edit.
+  fastify.post('/:id/upsert', async (request) => {
+    const { id } = validate(draftUpsertParamsSchema, request.params || {});
+    const body = validate(draftUpsertBodySchema, request.body || {});
+    const data = await upsertDraft(request.shopId, request.authUser.id, id, body);
     return { ok: true, data };
   });
 

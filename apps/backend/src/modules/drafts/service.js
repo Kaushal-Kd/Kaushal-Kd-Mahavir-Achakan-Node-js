@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid';
 
 import knex from '../../db/knex.js';
-import { badRequest, notFound } from '../../utils/errors.js';
+import { badRequest, forbidden, notFound } from '../../utils/errors.js';
 
 const MAX_KIND_LENGTH = 40;
 
@@ -94,6 +94,30 @@ export async function updateDraft(shopId, id, { data, title, kind }) {
       'u.name as user_name',
       'u.email as user_email'
     );
+  return normalizeDraftRow(row);
+}
+
+/**
+ * Create the draft under the caller's id, or replace its content if it already exists in
+ * this shop. Lets a device keep using its own draft id offline and sync it later.
+ */
+export async function upsertDraft(shopId, userId, id, { kind, data, title }) {
+  const existing = await knex('drafts').where({ id }).first('id', 'shop_id', 'kind');
+  if (existing && existing.shop_id !== shopId) throw forbidden('Draft belongs to another shop');
+  if (existing && existing.kind !== kind) throw badRequest('Draft kind cannot change');
+  if (existing) return updateDraft(shopId, id, { data, title });
+  await knex('drafts').insert({
+    id,
+    shop_id: shopId,
+    user_id: userId,
+    kind,
+    data: data == null ? null : JSON.stringify(data),
+    title: title ? String(title).slice(0, 200) : null,
+  });
+  const row = await knex('drafts as d')
+    .leftJoin('users as u', 'u.id', 'd.user_id')
+    .where({ 'd.id': id })
+    .first('d.*', 'u.name as user_name', 'u.email as user_email');
   return normalizeDraftRow(row);
 }
 
