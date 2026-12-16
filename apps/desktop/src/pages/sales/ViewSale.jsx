@@ -132,6 +132,7 @@ const ViewSale = () => {
           <div>
             <h3 className="text-xs font-semibold text-gray-900 uppercase mb-1">Customer</h3>
             <SummaryRow label="Bill No" value={sale.sale_number || '—'} />
+            <SummaryRow label="Bill Book No" value={String(sale.bill_book_no || '').trim() || '—'} />
             <SummaryRow label="Name" value={sale.customer_name || '—'} />
             <SummaryRow label="Contact No." value={sale.contact_no || '—'} />
             <SummaryRow label="Address" value={sale.address || '—'} />

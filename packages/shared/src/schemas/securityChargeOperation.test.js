@@ -106,3 +106,23 @@ test('operation dates and finite monetary amounts are validated', () => {
     false
   );
 });
+
+test('close_charge is allowed only on a refund', () => {
+  const base = {
+    idempotency_key: '11111111-1111-4111-8111-111111111111',
+    amount: 3000,
+    payment_date: '2026-12-16',
+    funding_operation_id: '22222222-2222-4222-8222-222222222222',
+    payment_account_id: '33333333-3333-4333-8333-333333333333',
+    close_charge: true,
+  };
+  assert.equal(securityChargeOperationBodySchema.safeParse({ ...base, kind: 'refund' }).success, true);
+  assert.equal(
+    securityChargeOperationBodySchema.safeParse({
+      ...base,
+      kind: 'settle',
+      income_account_id: '44444444-4444-4444-8444-444444444444',
+    }).success,
+    false
+  );
+});

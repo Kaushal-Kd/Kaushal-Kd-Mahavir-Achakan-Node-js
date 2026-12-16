@@ -236,6 +236,7 @@ function applySalesListSearch(qb, search) {
       .orWhere('s.contact_no', 'like', like)
       .orWhere('s.address', 'like', like)
       .orWhere('s.sale_number', 'like', like)
+      .orWhere('s.bill_book_no', 'like', like)
       .orWhereExists(function saleItemProductMatch() {
         this.select(knex.raw('1'))
           .from('sale_items as si')
@@ -340,6 +341,7 @@ export async function createSale(shopId, data, userId) {
       address: data.address || null,
       sales_person_id: salesPersonId,
       remark: data.remark || null,
+      bill_book_no: String(data.bill_book_no || '').trim() || null,
       discount_type: data.discount_type || 'flat',
       discount_value: round2(data.discount_value),
       discount_amount: round2(data.discount_amount),
@@ -417,6 +419,7 @@ export async function updateSale(shopId, saleId, data, userId) {
         address: data.address || null,
         sales_person_id: salesPersonId,
         remark: data.remark || null,
+        bill_book_no: String(data.bill_book_no || '').trim() || null,
         discount_type: data.discount_type || 'flat',
         discount_value: round2(data.discount_value),
         discount_amount: round2(data.discount_amount),

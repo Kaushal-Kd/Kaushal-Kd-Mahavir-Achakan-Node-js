@@ -41,6 +41,8 @@ export default function SecurityChargeFundsModal({
   const [incomeId, setIncomeId] = useState('');
   const [remarks, setRemarks] = useState('');
   const [operationKey, setOperationKey] = useState(operationId);
+  // Missing item: 'income' = not found, keep the money; 'refund' = found, give it back.
+  const [missingAction, setMissingAction] = useState('income');
   const cashBank = paymentAccounts.filter((row) =>
     ['cash accounts', 'bank accounts'].includes(String(row.account_group || '').toLowerCase())
   );
@@ -52,10 +54,14 @@ export default function SecurityChargeFundsModal({
     if (condition === 'missing') return true;
     return /^missing\b/i.test(String(data?.remarks || charge?.remarks || '').trim());
   }, [data?.condition_kind, data?.remarks, charge?.condition_kind, charge?.remarks]);
+  const missingRefund = missingIncomeFlow && missingAction === 'refund';
+  const effectiveKind = missingIncomeFlow ? (missingRefund ? 'refund' : 'settle') : kind;
   const lots = (data?.funding_lots || []).filter(
-    (lot) => Number(lot.available) > 0 && (kind !== 'release' || lot.kind === 'retain')
+    (lot) => Number(lot.available) > 0 && (effectiveKind !== 'release' || lot.kind === 'retain')
   );
-  const needsLot = !missingIncomeFlow && ['refund', 'release', 'settle'].includes(kind);
+  const needsLot = missingIncomeFlow
+    ? missingRefund
+    : ['refund', 'release', 'settle'].includes(kind);
   const onlyLotId = lots.length === 1 ? String(lots[0].id) : '';
   const onlyLotAvailable = lots.length === 1 ? Number(lots[0].available) : 0;
 
@@ -68,7 +74,17 @@ export default function SecurityChargeFundsModal({
   }, [needsLot, fundingId, onlyLotId, onlyLotAvailable, kind]);
 
   useEffect(() => {
-    if (!missingIncomeFlow) return;
+    if (!missingRefund || !onlyLotId) return;
+    const lot = lots[0];
+    setAmount(String(onlyLotAvailable));
+    // Default the payout to the account the money came in; the user can change it.
+    if (lot.payment_account_id) setAccountId(`payment:${lot.payment_account_id}`);
+    else if (lot.security_account_id) setAccountId(`security:${lot.security_account_id}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missingRefund, onlyLotId, onlyLotAvailable]);
+
+  useEffect(() => {
+    if (!missingIncomeFlow || missingRefund) return;
     setKind('settle');
     const held = Number(data?.balances?.held || 0);
     const uncollected = Number(data?.balances?.uncollected || 0);
@@ -78,7 +94,7 @@ export default function SecurityChargeFundsModal({
     );
     const next = held + uncollected > 0 ? held + uncollected : remaining;
     if (next > 0) setAmount((prev) => (Number(prev) > 0 ? prev : String(next)));
-  }, [missingIncomeFlow, data?.balances, charge?.amount]);
+  }, [missingIncomeFlow, missingRefund, data?.balances, charge?.amount]);
 
   useEffect(() => {
     if (cashBank.length === 1 && !bankAccountId) setBankAccountId(cashBank[0].id);
@@ -94,27 +110,28 @@ export default function SecurityChargeFundsModal({
   const payoutOptions = useMemo(
     () => [
       ...cashBank.map((row) => ({ value: `payment:${row.id}`, label: row.name })),
-      ...(kind === 'refund'
+      ...(effectiveKind === 'refund'
         ? securityAccounts.map((row) => ({
             value: `security:${row.id}`,
             label: `Security: ${row.name}`,
           }))
         : []),
     ],
-    [cashBank, securityAccounts, kind]
+    [cashBank, securityAccounts, effectiveKind]
   );
   const submit = async () => {
     const [family, selectedId] = accountId.split(':');
     const payload = {
       idempotency_key: operationKey,
-      kind: missingIncomeFlow ? 'settle' : kind,
+      kind: effectiveKind,
       amount: Number(amount),
       payment_date: todayIndiaISODate(),
       ...(needsLot && fundingId ? { funding_operation_id: fundingId } : {}),
-      ...(['collect', 'refund'].includes(kind) && selectedId
+      ...(['collect', 'refund'].includes(effectiveKind) && selectedId
         ? { [family === 'security' ? 'security_account_id' : 'payment_account_id']: selectedId }
         : {}),
-      ...(kind === 'settle' || missingIncomeFlow
+      ...(missingRefund ? { close_charge: true } : {}),
+      ...(effectiveKind === 'settle'
         ? {
             income_account_id: incomeId,
             ...(bankAccountId ? { payment_account_id: bankAccountId } : {}),
@@ -132,9 +149,11 @@ export default function SecurityChargeFundsModal({
       toast.success(
         result.queued
           ? 'Operation queued; balances change after server confirmation'
-          : missingIncomeFlow
-            ? 'Missing charge saved as income'
-            : 'Condition funds updated'
+          : missingRefund
+            ? 'Money refunded to the customer and the missing charge closed'
+            : missingIncomeFlow
+              ? 'Missing charge saved as income'
+              : 'Condition funds updated'
       );
       onClose();
     } catch (error) {
@@ -155,7 +174,7 @@ export default function SecurityChargeFundsModal({
     <Modal
       isOpen
       onClose={onClose}
-      title={missingIncomeFlow ? 'Settle missing charge as income' : 'Manage condition funds'}
+      title={missingIncomeFlow ? 'Missing item charge' : 'Manage condition funds'}
       size="lg"
       closeOnBackdrop={false}
       closeOnEscape={false}
@@ -172,10 +191,11 @@ export default function SecurityChargeFundsModal({
               !data?.ledger_verified ||
               detail.isLoading ||
               (needsLot && !fundingId) ||
-              (missingIncomeFlow && (!incomeId || !bankAccountId))
+              (missingIncomeFlow && !missingRefund && (!incomeId || !bankAccountId)) ||
+              (missingRefund && !accountId)
             }
           >
-            {missingIncomeFlow ? 'Save as income' : 'Confirm operation'}
+            {missingRefund ? 'Refund to customer' : missingIncomeFlow ? 'Save as income' : 'Confirm operation'}
           </Button>
         </>
       }
@@ -213,6 +233,88 @@ export default function SecurityChargeFundsModal({
           </div>
         )}
         {missingIncomeFlow ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup" aria-label="Missing item outcome">
+            {[
+              { value: 'income', title: 'Item not found', text: 'Keep the money as income' },
+              { value: 'refund', title: 'Item found', text: 'Give the money back to the customer' },
+            ].map((opt) => (
+              <label
+                key={opt.value}
+                className={`flex cursor-pointer items-start gap-2 rounded border p-2 text-sm ${
+                  missingAction === opt.value ? 'border-brand bg-brand/5' : 'border-gray-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="missing-action"
+                  className="mt-0.5"
+                  checked={missingAction === opt.value}
+                  onChange={() => {
+                    setMissingAction(opt.value);
+                    setAmount('0');
+                    setFundingId('');
+                    setAccountId('');
+                    setOperationKey(operationId());
+                  }}
+                />
+                <span>
+                  <span className="block font-medium text-gray-900">{opt.title}</span>
+                  <span className="block text-xs text-gray-600">{opt.text}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        ) : null}
+        {missingRefund ? (
+          <>
+            <Select
+              label="Held money to refund"
+              required
+              value={fundingId}
+              onChange={(event) => {
+                setFundingId(event.target.value);
+                const lot = lots.find((row) => String(row.id) === event.target.value);
+                if (lot) {
+                  setAmount(String(lot.available));
+                  if (lot.payment_account_id) setAccountId(`payment:${lot.payment_account_id}`);
+                  else if (lot.security_account_id) setAccountId(`security:${lot.security_account_id}`);
+                }
+              }}
+              hint={lots.length ? undefined : 'No held money is left on this charge to refund.'}
+              options={[
+                { value: '', label: 'Select held money' },
+                ...lots.map((lot) => ({
+                  value: lot.id,
+                  label: `${lot.kind === 'retain' ? 'Retained' : 'Collected'} · ${accountLabel(lot)} · ${formatCurrency(lot.available)}`,
+                })),
+              ]}
+            />
+            <Input
+              label="Refund amount"
+              type="number"
+              min="0"
+              step="0.01"
+              value={amount}
+              readOnly
+            />
+            <p className="-mt-2 text-xs text-gray-500">
+              The full held amount is refunded so the charge can be closed.
+            </p>
+            <Select
+              label="Refund from account"
+              required
+              value={accountId}
+              onChange={(event) => setAccountId(event.target.value)}
+              hint="Defaults to the account the money was taken in."
+              options={[{ value: '', label: 'Select account' }, ...payoutOptions]}
+            />
+            <p className="text-xs text-gray-600">
+              The money goes out of this account as a refund on the booking, and the missing charge
+              is closed. Also set the item back to Normal in the booking checklist so it is no longer
+              counted as missing.
+            </p>
+          </>
+        ) : missingIncomeFlow ? (
           <>
             <p className="text-sm text-gray-700">
               This missing-item amount is already held. Save it as income if you want it on the

@@ -115,6 +115,7 @@ const CreateSale = ({ mode }) => {
   const [address, setAddress] = useState('');
   const [salesPersonId, setSalesPersonId] = useState('');
   const [remark, setRemark] = useState('');
+  const [billBookNo, setBillBookNo] = useState('');
   const [discountType, setDiscountType] = useState('flat');
   const [discountValue, setDiscountValue] = useState(0);
   const [advance, setAdvance] = useState(0);
@@ -225,6 +226,7 @@ const CreateSale = ({ mode }) => {
     setAddress(s.address || '');
     setSalesPersonId(s.sales_person_id || '');
     setRemark(s.remark || '');
+    setBillBookNo(s.bill_book_no || '');
     setDiscountType(s.discount_type || 'flat');
     setDiscountValue(Number(s.discount_value) || 0);
     setAdvance(Number(s.advance) || 0);
@@ -625,6 +627,7 @@ const CreateSale = ({ mode }) => {
         address: address.trim() || null,
         sales_person_id: salesPersonId || null,
         remark: remark.trim() || null,
+        bill_book_no: billBookNo.trim() || null,
         discount_type: discountType,
         discount_value: Number(discountValue) || 0,
         discount_amount: totals.discount_amount,
@@ -833,6 +836,23 @@ const CreateSale = ({ mode }) => {
                 </option>
               ))}
             </select>
+          </div>
+          <div>
+            <label
+              htmlFor="sale-bill-book-no"
+              className="block text-[11px] font-medium text-gray-500 mb-0.5"
+            >
+              Bill Book No.
+            </label>
+            <input
+              id="sale-bill-book-no"
+              type="text"
+              placeholder="Paper bill no."
+              maxLength={50}
+              className="w-full border border-gray-300 rounded px-2.5 py-1.5 text-sm focus:border-brand focus:ring-1 focus:ring-brand/30 outline-none"
+              value={billBookNo}
+              onChange={(e) => setBillBookNo(e.target.value)}
+            />
           </div>
         </div>
       </fieldset>

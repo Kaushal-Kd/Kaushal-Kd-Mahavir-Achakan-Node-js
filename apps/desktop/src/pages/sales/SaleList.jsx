@@ -28,6 +28,7 @@ import Input from '../../components/ui/Input.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import TableColumnPicker from '../../components/ui/TableColumnPicker.jsx';
 import { useAdminDelete } from '../../hooks/useAdminDelete.js';
+import { buildBillBookNoColumn, formatBillBookNo } from '../../lib/billBookNoColumn.js';
 import { useDataTableColumns } from '../../hooks/useDataTableColumns.js';
 import { useSelectedShopName } from '../../hooks/useSelectedShopName.js';
 import { salesApi } from '../../lib/api/sales.js';
@@ -49,6 +50,8 @@ const SALE_SORT_OPTS = [
   { value: 'low', label: 'Low to High' },
   { value: 'az', label: 'A to Z' },
   { value: 'za', label: 'Z to A' },
+  { value: 'bill_book_asc', label: 'Bill book no. (Low to High)' },
+  { value: 'bill_book_desc', label: 'Bill book no. (High to Low)' },
 ];
 
 const SaleList = () => {
@@ -177,6 +180,7 @@ const SaleList = () => {
         className: 'text-xs whitespace-nowrap',
         render: (r) => <SaleBillLink saleId={r.id}>{r.sale_number}</SaleBillLink>,
       },
+      buildBillBookNoColumn(),
       {
         key: 'sale_date',
         header: 'Date & Time',
@@ -449,6 +453,7 @@ const SaleList = () => {
             if (c.key === 'status') {
               return r.status === 'cancelled' ? 'Cancelled' : 'Active';
             }
+            if (c.key === 'bill_book_no') return formatBillBookNo(r);
             return r[c.key] ?? '';
           },
         })),
@@ -475,7 +480,7 @@ const SaleList = () => {
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
-            placeholder="Search bill, customer, product name or code…"
+            placeholder="Search bill, bill book no., customer, product name or code…"
             className="border border-gray-200 rounded-md pl-8 pr-3 py-1.5 text-sm w-48"
             value={search}
             onChange={(e) => {

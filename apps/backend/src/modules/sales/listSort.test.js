@@ -15,3 +15,10 @@ describe('resolveSalesListSort', () => {
     assert.equal(resolveSalesListSort({ sort_by: 'za' }), '-s.customer_name,-s.bill_no,-s.created_at');
   });
 });
+
+describe('resolveSalesListSort bill book', () => {
+  it('sorts by the paper bill book number with bill sequence as tiebreaker', () => {
+    assert.equal(resolveSalesListSort({ sort_by: 'bill_book_asc' }), 's.bill_book_no,-s.bill_no');
+    assert.equal(resolveSalesListSort({ sort_by: 'bill_book_desc' }), '-s.bill_book_no,-s.bill_no');
+  });
+});

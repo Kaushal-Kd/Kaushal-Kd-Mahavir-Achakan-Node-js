@@ -42,6 +42,7 @@ export const createSaleBodySchema = z.object({
   address: z.string().trim().max(2000).nullish(),
   sales_person_id: z.string().uuid().optional().nullable(),
   remark: z.string().trim().max(2000).nullish(),
+  bill_book_no: z.string().trim().max(50).nullish(),
   discount_type: z.enum(['flat', 'percent']).default('flat'),
   discount_value: z.coerce.number().min(0).default(0),
   discount_amount: z.coerce.number().min(0).default(0),

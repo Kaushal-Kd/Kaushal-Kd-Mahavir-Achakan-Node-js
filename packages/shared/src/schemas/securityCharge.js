@@ -33,8 +33,17 @@ export const securityChargeOperationBodySchema = z
     security_account_id: accountId.optional(),
     income_account_id: accountId.optional(),
     remarks: z.string().trim().max(2000).optional(),
+    /** Refund only: the missing item was found, so close the charge once nothing is held. */
+    close_charge: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.close_charge && value.kind !== 'refund') {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['close_charge'],
+        message: 'Only a refund can close the charge',
+      });
+    }
     if (['refund', 'release'].includes(value.kind) && !value.funding_operation_id) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

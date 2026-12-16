@@ -135,6 +135,25 @@ async function refreshCharge(db, shopId, chargeId) {
   return summarizeConditionChargeWithTrx(db, shopId, chargeId);
 }
 
+/**
+ * Missing item came back: once every held rupee is refunded, drop the assessment to what was
+ * already recognized as income so the customer no longer shows as owing it.
+ */
+async function closeChargeAfterItemFound(db, shopId, chargeId, summary) {
+  const { held, settled } = summary.balances;
+  if (held > 0.009) {
+    throw badRequest('Refund all the held money to close this charge');
+  }
+  await db('security_charges')
+    .where({ id: chargeId, shop_id: shopId })
+    .update({
+      amount: round2(settled),
+      status: settled > 0 ? 'settled' : 'void',
+      updated_at: db.fn.now(),
+    });
+  return summarizeConditionChargeWithTrx(db, shopId, chargeId);
+}
+
 export async function createOrUpdateConditionAssessmentWithTrx(db, options) {
   const { shopId, userId, orderId, customerId, itemType, itemId, conditionKind, remarks } = options;
   const amount = money(options.amount);
@@ -506,7 +525,11 @@ export async function applyConditionChargeOperationWithTrx(db, shopId, userId, c
     row.income_entry_id = income.id;
   } else if (body.kind !== 'release') throw badRequest('Unknown condition money operation');
   const operation = await appendOperation(db, row);
-  return { charge: await refreshCharge(db, shopId, chargeId), operations: [operation] };
+  const refreshed = await refreshCharge(db, shopId, chargeId);
+  if (body.kind === 'refund' && body.close_charge) {
+    return { charge: await closeChargeAfterItemFound(db, shopId, chargeId, refreshed), operations: [operation] };
+  }
+  return { charge: refreshed, operations: [operation] };
 }
 
 export async function executeConditionChargeOperation(shopId, userId, chargeId, body) {
