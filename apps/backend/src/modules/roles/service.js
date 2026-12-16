@@ -37,7 +37,12 @@ export function normalizeMatrix(matrix) {
       }
       continue;
     }
-    const input = matrix?.[m] || matrix?.[MENU_PERMISSION_BY_KEY[m]?.parent] || {};
+    const target = MENU_PERMISSION_BY_KEY[m];
+    const input =
+      matrix?.[m] ||
+      (target?.legacy ? matrix?.[target.legacy] : null) ||
+      matrix?.[target?.parent] ||
+      {};
     for (const a of ALL_ACTIONS) {
       clean[m][a] = !!input[a];
     }

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   formatCurrency,
   formatDate,
+  incomeExpenseReportSides,
   INCOME_EXPENSE_DATE_BASIS_OPTIONS,
   INCOME_EXPENSE_TRANSACTION_TYPE_OPTIONS,
 } from '@wrs/shared';
@@ -28,6 +29,7 @@ import TableColumnPicker from '../../components/ui/TableColumnPicker.jsx';
 import { useDataTableColumns } from '../../hooks/useDataTableColumns.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { reportsApi } from '../../lib/api/reports.js';
+import { useAuthStore } from '../../stores/authStore.js';
 import { paginateClientRows } from '../../lib/tableListMeta.js';
 import { DEFAULT_TABLE_PER_PAGE } from '../../lib/tablePerPage.js';
 import { formatFinancialRecordDateTime } from '../../lib/listTimestampColumns.js';
@@ -95,7 +97,9 @@ const IncomeExpense = () => {
   const [sortDirDraft, setSortDirDraft] = useState('desc');
   const [sortDir, setSortDir] = useState('desc');
   const [exportBusy, setExportBusy] = useState(false);
-  const [tab, setTab] = useState('income');
+  const user = useAuthStore((s) => s.user);
+  const sides = useMemo(() => incomeExpenseReportSides(user), [user]);
+  const [tab, setTab] = useState(() => (sides.income ? 'income' : 'expense'));
   const [incomePage, setIncomePage] = useState(1);
   const [expensePage, setExpensePage] = useState(1);
   const [perPage, setPerPage] = useState(DEFAULT_TABLE_PER_PAGE);
@@ -290,8 +294,8 @@ const IncomeExpense = () => {
       subtitle: subtitleParts.join(' · '),
       columns: pdfColumns,
       groups: [
-        { label: 'Income', rows: incomeRows },
-        { label: 'Expense', rows: expenseRows },
+        ...(sides.income ? [{ label: 'Income', rows: incomeRows }] : []),
+        ...(sides.expense ? [{ label: 'Expense', rows: expenseRows }] : []),
       ],
     };
   };
@@ -321,7 +325,8 @@ const IncomeExpense = () => {
   const tableDensityClass =
     '[&_.table]:!text-xs [&_th]:!text-[11px] [&_th]:!normal-case [&_th]:!tracking-normal [&_th]:!py-1.5 [&_th]:!px-2 [&_td]:!py-1.5 [&_td]:!px-2';
 
-  const isIncomeTab = tab === 'income';
+  const bothSides = sides.income && sides.expense;
+  const isIncomeTab = sides.income && (tab === 'income' || !sides.expense);
   const activePaged = isIncomeTab ? incomePaged : expensePaged;
 
   return (
@@ -424,37 +429,52 @@ const IncomeExpense = () => {
       </div>
 
       {visibleSummary ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3">
-          <SummaryCard
-            variant="income"
-            cash={visibleSummary.income_cash}
-            bank={visibleSummary.income_bank}
-            total={visibleSummary.income_total}
-            damageMissingTotal={visibleSummary.damage_missing_income_total}
-          />
-          <SummaryCard
-            variant="expense"
-            cash={visibleSummary.expense_cash}
-            bank={visibleSummary.expense_bank}
-            total={visibleSummary.expense_total}
-          />
-          <div className="card p-3 flex flex-col justify-center">
-            <div className="text-[11px] font-medium text-gray-600">Profit</div>
-            <div className="text-base font-semibold text-green-700 tabular-nums">
-              {formatCurrency(visibleSummary.profit)}
+        <div
+          className={clsx(
+            'grid grid-cols-1 gap-2 mb-3',
+            bothSides ? 'md:grid-cols-3' : 'md:grid-cols-2'
+          )}
+        >
+          {sides.income ? (
+            <SummaryCard
+              variant="income"
+              cash={visibleSummary.income_cash}
+              bank={visibleSummary.income_bank}
+              total={visibleSummary.income_total}
+              damageMissingTotal={visibleSummary.damage_missing_income_total}
+            />
+          ) : null}
+          {sides.expense ? (
+            <SummaryCard
+              variant="expense"
+              cash={visibleSummary.expense_cash}
+              bank={visibleSummary.expense_bank}
+              total={visibleSummary.expense_total}
+            />
+          ) : null}
+          {bothSides ? (
+            <div className="card p-3 flex flex-col justify-center">
+              <div className="text-[11px] font-medium text-gray-600">Profit</div>
+              <div className="text-base font-semibold text-green-700 tabular-nums">
+                {formatCurrency(visibleSummary.profit)}
+              </div>
             </div>
-          </div>
+          ) : null}
         </div>
       ) : null}
 
       <div className="card overflow-hidden border border-gray-200">
         <div className="flex border-b border-gray-200">
-          <ReportTabButton active={isIncomeTab} onClick={() => setTab('income')} label="Income" />
-          <ReportTabButton
-            active={!isIncomeTab}
-            onClick={() => setTab('expense')}
-            label="Expense"
-          />
+          {sides.income ? (
+            <ReportTabButton active={isIncomeTab} onClick={() => setTab('income')} label="Income" />
+          ) : null}
+          {sides.expense ? (
+            <ReportTabButton
+              active={!isIncomeTab}
+              onClick={() => setTab('expense')}
+              label="Expense"
+            />
+          ) : null}
         </div>
         <DataTable
           embedded

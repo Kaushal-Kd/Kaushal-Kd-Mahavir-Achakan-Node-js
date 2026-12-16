@@ -5,6 +5,7 @@ import {
   ACTIONS,
   MENU_PERMISSION_TARGETS,
   hasPermission,
+  incomeExpenseReportSides,
   permissionActionsForScreen,
   permissionScreenGroups,
 } from './permissions.js';
@@ -44,4 +45,29 @@ test('a screen key falls back to its module when not configured', () => {
   assert.equal(hasPermission(u, 'menu.trial_balance', ACTIONS.VIEW), true);
   const blocked = { role: 'salesman', permissions: { reports: { view: true }, 'menu.trial_balance': { view: false } } };
   assert.equal(hasPermission(blocked, 'menu.trial_balance', ACTIONS.VIEW), false);
+});
+
+test('income & expense report sides are granted separately', () => {
+  const incomeOnly = {
+    role: 'manager',
+    permissions: { 'menu.income_report': { view: true }, 'menu.expense_report': { view: false } },
+  };
+  assert.deepEqual(incomeExpenseReportSides(incomeOnly), { income: true, expense: false });
+  assert.equal(hasPermission(incomeOnly, 'menu.income_expense', ACTIONS.VIEW), true);
+
+  const neither = {
+    role: 'manager',
+    permissions: { 'menu.income_report': { view: false }, 'menu.expense_report': {} },
+  };
+  assert.equal(hasPermission(neither, 'menu.income_expense', ACTIONS.VIEW), false);
+});
+
+test('permissions saved with the old combined key grant both report sides', () => {
+  const legacy = {
+    role: 'accountant',
+    permissions: { 'menu.income_expense': { view: true, export: true } },
+  };
+  assert.deepEqual(incomeExpenseReportSides(legacy), { income: true, expense: true });
+  assert.deepEqual(incomeExpenseReportSides(legacy, ACTIONS.EXPORT), { income: true, expense: true });
+  assert.deepEqual(incomeExpenseReportSides(legacy, ACTIONS.PRINT), { income: false, expense: false });
 });

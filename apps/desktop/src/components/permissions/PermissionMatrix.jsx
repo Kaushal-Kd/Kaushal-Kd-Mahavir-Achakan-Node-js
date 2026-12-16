@@ -1,6 +1,7 @@
 import {
   ACTIONS,
   ALL_PERMISSION_MODULES,
+  MENU_PERMISSION_BY_KEY,
   MODULE_LABELS,
   MODULES,
   SENSITIVE_PERMISSION_TARGETS,
@@ -45,7 +46,8 @@ export const titleizePermission = (s) =>
 
 /** Effective value: sensitive keys count as allowed until explicitly turned off. */
 function cellValue(grid, m, a) {
-  const row = grid?.[m];
+  const legacy = MENU_PERMISSION_BY_KEY[m]?.legacy;
+  const row = grid?.[m] || (legacy ? grid?.[legacy] : null);
   if (isSensitivePermissionKey(m) && (!row || !(a in row))) return true;
   return !!row?.[a];
 }
@@ -108,7 +110,8 @@ const PermissionMatrix = ({ grid, onChange, editable = true, forceAllOn = false,
     if (!editable) return;
     const next = { ...(grid || {}) };
     const touch = (m) => {
-      next[m] = { ...(next[m] || {}) };
+      const legacy = MENU_PERMISSION_BY_KEY[m]?.legacy;
+      next[m] = { ...(next[m] || (legacy ? next[legacy] : null) || {}) };
       return next[m];
     };
     for (const { key, action, on, parent } of changes) {

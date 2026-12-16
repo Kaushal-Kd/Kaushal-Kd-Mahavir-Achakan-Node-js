@@ -1132,9 +1132,18 @@ export function mergeByDate(a, b, limit, sortDir = 'desc') {
  * @param {string} shopId
  * @param {{ from: string; to: string; search?: string; date_basis?: string; payment_account_id?: string; transaction_type?: string }} query
  */
-export async function getIncomeExpenseReport(shopId, query) {
+/**
+ * @param {string} shopId
+ * @param {object} query
+ * @param {{ income?: boolean, expense?: boolean }} [sides] which sides the caller may see
+ */
+export async function getIncomeExpenseReport(shopId, query, sides = {}) {
   const { from, to, search, date_basis, payment_account_id, transaction_type, sort_dir } = query;
   const opts = { date_basis, payment_account_id, transaction_type, search, sort_dir };
+  const showIncome = sides.income !== false;
+  const showExpense = sides.expense !== false;
+  const incomeSide = (include) => showIncome && include;
+  const expenseSide = (include) => showExpense && include;
 
   const [
     ieAgg,
@@ -1147,59 +1156,59 @@ export async function getIncomeExpenseReport(shopId, query) {
     damageIncomeAgg,
     damageExpenseAgg,
   ] = await Promise.all([
-    includeIncomeEntry(transaction_type)
+    incomeSide(includeIncomeEntry(transaction_type))
       ? aggregateIncomeEntries(shopId, from, to, opts)
       : emptyBucket(),
-    includeIncomePayments(transaction_type)
+    incomeSide(includeIncomePayments(transaction_type))
       ? aggregateIncomePayments(shopId, from, to, opts)
       : emptyBucket(),
-    includeReceiptVoucher(transaction_type)
+    incomeSide(includeReceiptVoucher(transaction_type))
       ? aggregateReceiptVouchers(shopId, from, to, opts)
       : emptyBucket(),
-    includeExpenseEntry(transaction_type)
+    expenseSide(includeExpenseEntry(transaction_type))
       ? aggregateExpenseEntries(shopId, from, to, opts)
       : emptyBucket(),
-    includeExpensePayments(transaction_type)
+    expenseSide(includeExpensePayments(transaction_type))
       ? aggregateExpensePayments(shopId, from, to, opts)
       : emptyBucket(),
-    includePurchase(transaction_type)
+    expenseSide(includePurchase(transaction_type))
       ? aggregatePurchasePayments(shopId, from, to, opts)
       : emptyBucket(),
-    includePaymentVoucher(transaction_type)
+    expenseSide(includePaymentVoucher(transaction_type))
       ? aggregatePaymentVouchers(shopId, from, to, opts)
       : emptyBucket(),
-    includeDamageBooking(transaction_type)
+    incomeSide(includeDamageBooking(transaction_type))
       ? aggregateDamageIncomePayments(shopId, from, to, opts)
       : emptyBucket(),
-    includeDamageBooking(transaction_type)
+    expenseSide(includeDamageBooking(transaction_type))
       ? aggregateDamageExpensePayments(shopId, from, to, opts)
       : emptyBucket(),
   ]);
 
   const incomeBuckets = addBuckets(addBuckets(ieAgg, ipAgg), rvAgg);
   const expenseBuckets = addBuckets(addBuckets(addBuckets(eeAgg, epAgg), purchasePayAgg), pvAgg);
-  const profit = incomeBuckets.total - expenseBuckets.total;
+  const profit = showIncome && showExpense ? incomeBuckets.total - expenseBuckets.total : null;
 
   const [incomeA, incomeB, incomeRv, expenseA, expenseB, expensePurchase, expensePv] = await Promise.all([
-    includeIncomeEntry(transaction_type)
+    incomeSide(includeIncomeEntry(transaction_type))
       ? listIncomeEntriesRows(shopId, from, to, search, opts)
       : [],
-    includeIncomePayments(transaction_type)
+    incomeSide(includeIncomePayments(transaction_type))
       ? listIncomePaymentRows(shopId, from, to, search, opts)
       : [],
-    includeReceiptVoucher(transaction_type)
+    incomeSide(includeReceiptVoucher(transaction_type))
       ? listReceiptVoucherRows(shopId, from, to, search, opts)
       : [],
-    includeExpenseEntry(transaction_type)
+    expenseSide(includeExpenseEntry(transaction_type))
       ? listExpenseEntriesRows(shopId, from, to, search, opts)
       : [],
-    includeExpensePayments(transaction_type)
+    expenseSide(includeExpensePayments(transaction_type))
       ? listExpensePaymentRows(shopId, from, to, search, opts)
       : [],
-    includePurchase(transaction_type)
+    expenseSide(includePurchase(transaction_type))
       ? listPurchasePaymentRows(shopId, from, to, search, opts)
       : [],
-    includePaymentVoucher(transaction_type)
+    expenseSide(includePaymentVoucher(transaction_type))
       ? listPaymentVoucherRows(shopId, from, to, search, opts)
       : [],
   ]);
@@ -1234,6 +1243,7 @@ export async function getIncomeExpenseReport(shopId, query) {
       date_basis: date_basis || 'payment',
       transaction_type: transaction_type || 'all',
       sort_dir: sort_dir || 'desc',
+      sides: { income: showIncome, expense: showExpense },
     },
   };
 }

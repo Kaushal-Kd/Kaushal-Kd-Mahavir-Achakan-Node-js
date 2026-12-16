@@ -119,7 +119,18 @@ export const MENU_PERMISSION_TARGETS = Object.freeze([
   { key: 'menu.daily_cashbook', label: 'Finance Report / Daily Cashbook', parent: MODULES.REPORTS },
   { key: 'menu.product_performance', label: 'Finance Report / Product Performance', parent: MODULES.REPORTS },
   { key: 'menu.pending_bills', label: 'Finance Report / Pending Bills Amounts', parent: MODULES.REPORTS },
-  { key: 'menu.income_expense', label: 'Finance Report / Income & Expenses', parent: MODULES.REPORTS },
+  {
+    key: 'menu.income_report',
+    label: 'Finance Report / Income',
+    parent: MODULES.REPORTS,
+    legacy: 'menu.income_expense',
+  },
+  {
+    key: 'menu.expense_report',
+    label: 'Finance Report / Expenses',
+    parent: MODULES.REPORTS,
+    legacy: 'menu.income_expense',
+  },
   { key: 'menu.account_ledger', label: 'Finance Report / Account Ledger', parent: MODULES.REPORTS },
   { key: 'menu.trial_balance', label: 'Finance Report / Trial Balance', parent: MODULES.REPORTS },
   { key: 'menu.gst_report', label: 'Finance Report / GST Report', parent: MODULES.REPORTS },
@@ -150,6 +161,15 @@ export const MENU_PERMISSION_TARGETS = Object.freeze([
 export const MENU_PERMISSION_BY_KEY = Object.freeze(
   Object.fromEntries(MENU_PERMISSION_TARGETS.map((target) => [target.key, target]))
 );
+
+/**
+ * The Income & Expenses report is one screen with two permissions. The old
+ * combined key `menu.income_expense` now means "either side"; saved
+ * permissions that only have the old key grant both sides (see `legacy`).
+ */
+export const INCOME_EXPENSE_REPORT_KEY = 'menu.income_expense';
+export const INCOME_REPORT_KEY = 'menu.income_report';
+export const EXPENSE_REPORT_KEY = 'menu.expense_report';
 /**
  * Data-level permissions for sensitive information shown inside screens.
  * Unlike modules/menus these default to ALLOWED when never configured, so older
@@ -197,7 +217,8 @@ const REPORT_SCREENS = new Set([
   'menu.daily_cashbook',
   'menu.product_performance',
   'menu.pending_bills',
-  'menu.income_expense',
+  'menu.income_report',
+  'menu.expense_report',
   'menu.account_ledger',
   'menu.trial_balance',
 ]);
@@ -437,8 +458,29 @@ export function hasPermission(user, moduleName, action) {
     if (!sensitive || typeof sensitive !== 'object' || !(action in sensitive)) return true;
     return sensitive[action] === true;
   }
+  if (moduleName === INCOME_EXPENSE_REPORT_KEY) {
+    return (
+      hasPermission(user, INCOME_REPORT_KEY, action) || hasPermission(user, EXPENSE_REPORT_KEY, action)
+    );
+  }
   const target = MENU_PERMISSION_BY_KEY[moduleName];
-  const modulePerms = perms[moduleName] || (target ? perms[target.parent] : null);
+  const modulePerms =
+    perms[moduleName] ||
+    (target?.legacy ? perms[target.legacy] : null) ||
+    (target ? perms[target.parent] : null);
   if (!modulePerms) return false;
   return modulePerms[action] === true;
+}
+
+/**
+ * Which sides of the Income & Expenses report the user may see for an action.
+ * @param {object} user
+ * @param {string} [action]
+ * @returns {{ income: boolean, expense: boolean }}
+ */
+export function incomeExpenseReportSides(user, action = ACTIONS.VIEW) {
+  return {
+    income: hasPermission(user, INCOME_REPORT_KEY, action),
+    expense: hasPermission(user, EXPENSE_REPORT_KEY, action),
+  };
 }

@@ -14,6 +14,7 @@ import {
   addDays,
   todayIndiaISODate,
   toLocalISODate,
+  incomeExpenseReportSides,
 } from '@wrs/shared';
 
 import knex from '../../db/knex.js';
@@ -208,7 +209,8 @@ export default async function reportRoutes(fastify) {
   /** Ledger + booking payments: income vs expense with cash/bank summary. */
   fastify.get('/income-expense', async (request) => {
     const query = validate(incomeExpenseQuerySchema, request.query || {});
-    const data = await getIncomeExpenseReport(request.shopId, query);
+    const sides = incomeExpenseReportSides(request.authUser);
+    const data = await getIncomeExpenseReport(request.shopId, query, sides);
     return { ok: true, data };
   });
 
