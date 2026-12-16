@@ -647,7 +647,8 @@ export default async function userRoutes(fastify) {
 
   // Soft-delete: deactivate + revoke all refresh tokens so the user is
   // immediately logged out. The row is preserved to keep historical audit /
-  // order trails intact.
+  // order trails intact, but its login phone and username are released so a
+  // replacement user can be created with the same ones.
   fastify.delete('/:id', { preHandler: fastify.requireShopAdminPassword }, async (request) => {
     if (!['super_admin', 'shop_admin'].includes(request.authUser.role)) {
       throw forbidden('Only admins can delete users');
@@ -663,7 +664,12 @@ export default async function userRoutes(fastify) {
         .first('user_id');
       if (!membership) throw forbidden('User is not assigned to this shop');
     }
-    await knex('users').where({ id }).update({ is_active: false, updated_at: knex.fn.now() });
+    await knex('users').where({ id }).update({
+      is_active: false,
+      login_phone: null,
+      username: null,
+      updated_at: knex.fn.now(),
+    });
     await knex('refresh_tokens').where({ user_id: id }).update({ revoked_at: knex.fn.now() });
     await request.audit('users', 'DELETE', { id, old: sanitizeUser(before) });
     return { ok: true, data: { id } };
