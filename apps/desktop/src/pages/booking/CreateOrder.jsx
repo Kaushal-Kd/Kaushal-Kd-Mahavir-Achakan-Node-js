@@ -6759,6 +6759,7 @@ const CreateOrder = ({ mode, orderId }) => {
         isOpen={!!addAccessoryForLineId}
         onClose={closeAccessoryModal}
         size="lg"
+        closeOnBackdrop={false}
         title={`${
           accessoryModalMode === 'all' ? 'Add Accessories' : 'Accessories'
         }${activeAccessoryLine ? ` · ${activeAccessoryLine.name_snapshot}` : ''}`}

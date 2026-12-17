@@ -437,6 +437,7 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
       onClose={onClose}
       size={modalSize}
       title={`Accessories · ${productLabel}`}
+      closeOnBackdrop={false}
       footer={
         <div className="flex items-center justify-end gap-2 w-full">
           <Button type="button" size="sm" variant="secondary" onClick={onClose}>

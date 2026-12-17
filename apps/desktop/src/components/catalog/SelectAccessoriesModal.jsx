@@ -105,6 +105,7 @@ export default function SelectAccessoriesModal({
       onClose={onClose}
       size={modalSize}
       title={title || 'Select items'}
+      closeOnBackdrop={false}
       footer={
         <div className="flex items-center justify-end gap-2 w-full">
           <Button type="button" size="sm" variant="secondary" onClick={onClose}>
