@@ -30,7 +30,17 @@ export async function resolveCustomerIdsByPhones(trx, shopId, phones) {
     })
     .select('id');
 
-  return [...new Set(rows.map((r) => r.id))];
+  // Many customers have no phone on their record; the number lives only on
+  // their bills (orders.contact_phone1), so match through those too.
+  const viaBills = await trx('orders as o')
+    .join('customers as c', function joinC() {
+      this.on('c.id', '=', 'o.customer_id').andOn('c.shop_id', '=', 'o.shop_id');
+    })
+    .where({ 'o.shop_id': shopId, 'c.is_active': true })
+    .whereIn('o.contact_phone1', list)
+    .distinct('o.customer_id as id');
+
+  return [...new Set([...rows, ...viaBills].map((r) => r.id).filter(Boolean))];
 }
 
 function summarizeOpenCreditNotes(rows) {
@@ -125,7 +135,7 @@ export async function getOpenCreditBalanceByPhones(trx, shopId, phones) {
   const enriched = rows.map((r) => {
     const p1 = normalizePhone(r.customer_phone1);
     const p2 = normalizePhone(r.customer_phone2);
-    const linked_phone = lookup.find((p) => p === p1 || p === p2) || p1 || p2 || null;
+    const linked_phone = lookup.find((p) => p === p1 || p === p2) || p1 || p2 || lookup[0] || null;
     return {
       id: r.id,
       customer_id: r.customer_id,
