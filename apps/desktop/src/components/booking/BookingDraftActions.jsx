@@ -5,9 +5,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import Button from '../ui/Button.jsx';
+import Input from '../ui/Input.jsx';
 import ConfirmDialog from '../ui/ConfirmDialog.jsx';
 import Modal from '../ui/Modal.jsx';
 import {
+  filterDraftsBySearch,
   getActiveDraftId,
   readDraftList,
   removeBookingDraft,
@@ -64,6 +66,7 @@ const BookingDraftActions = ({
   const [draftToDelete, setDraftToDelete] = useState(null);
   const [draftListTick, setDraftListTick] = useState(0);
   const [draftsLoading, setDraftsLoading] = useState(false);
+  const [draftSearch, setDraftSearch] = useState('');
 
   useEffect(() => {
     const onChanged = () => setDraftListTick((t) => t + 1);
@@ -74,6 +77,7 @@ const BookingDraftActions = ({
 
   useEffect(() => {
     if (!draftsModalOpen) return undefined;
+    setDraftSearch('');
     let cancelled = false;
     setDraftsLoading(true);
     pullBookingDrafts({ force: true }).finally(() => {
@@ -98,6 +102,11 @@ const BookingDraftActions = ({
     const rows = readDraftList();
     return [...rows].sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
   }, [draftListTick, draftsModalOpen]);
+
+  const visibleDrafts = useMemo(
+    () => filterDraftsBySearch(storedDraftsSorted, draftSearch),
+    [storedDraftsSorted, draftSearch]
+  );
 
   const displayActiveDraftId = mode === 'embedded' ? activeDraftId : navigateActiveDraftId;
   const displaySavedTimeLabel =
@@ -218,13 +227,33 @@ const BookingDraftActions = ({
           <span className="font-medium text-gray-800">New draft</span> to save what you have here and start another
           booking from scratch.
         </p>
+        {storedDraftsSorted.length > 0 ? (
+          <div className="mb-2">
+            <Input
+              type="search"
+              aria-label="Search drafts"
+              value={draftSearch}
+              onChange={(e) => setDraftSearch(e.target.value)}
+              placeholder="Search customer, mobile, item, bill book no or who saved it"
+            />
+            {draftSearch.trim() ? (
+              <p className="mt-1 text-[11px] text-gray-500">
+                {visibleDrafts.length} of {storedDraftsSorted.length} drafts
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         {storedDraftsSorted.length === 0 ? (
           <div className="text-sm text-gray-500 border border-dashed border-gray-200 rounded-md px-3 py-4 text-center">
             No saved drafts yet.
           </div>
+        ) : visibleDrafts.length === 0 ? (
+          <div className="text-sm text-gray-500 border border-dashed border-gray-200 rounded-md px-3 py-4 text-center">
+            No drafts match &quot;{draftSearch.trim()}&quot;.
+          </div>
         ) : (
           <div className="max-h-72 overflow-auto divide-y divide-gray-100 border border-gray-200 rounded-md">
-            {storedDraftsSorted.map((d) => (
+            {visibleDrafts.map((d) => (
               <div key={d.id} className="flex items-start justify-between gap-2 px-2 py-2 bg-white">
                 <div className="min-w-0">
                   <div className="text-xs font-medium text-gray-900 truncate">{d.title || 'Draft'}</div>

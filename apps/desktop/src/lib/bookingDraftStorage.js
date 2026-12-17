@@ -334,3 +334,48 @@ export function isSnapshotTriviallyEmpty(snapshot) {
 
   return true;
 }
+
+const DRAFT_SNAPSHOT_SEARCH_KEYS = [
+  'customerQuery',
+  'contactNo1',
+  'contact_no1',
+  'contactNo2',
+  'contact_no2',
+  'contact2Name',
+  'contact2_name',
+  'whatsappManual',
+  'address',
+  'billBookNo',
+  'bill_book_no',
+];
+const DRAFT_CUSTOMER_SEARCH_KEYS = ['name', 'phone', 'phone2', 'mobile', 'contact_no1', 'contact_no2'];
+const DRAFT_LINE_SEARCH_KEYS = ['name_snapshot', 'code_snapshot', 'product_code', 'code', 'name'];
+
+/** Lower-cased text a draft can be found by: title, who started it, customer, phones, items. */
+export function draftSearchText(row) {
+  const parts = [row?.title, row?.userName];
+  const snap = row?.snapshot && typeof row.snapshot === 'object' ? row.snapshot : {};
+  for (const key of DRAFT_SNAPSHOT_SEARCH_KEYS) parts.push(snap[key]);
+  const customer = snap.customer && typeof snap.customer === 'object' ? snap.customer : {};
+  for (const key of DRAFT_CUSTOMER_SEARCH_KEYS) parts.push(customer[key]);
+  for (const line of Array.isArray(snap.lines) ? snap.lines : []) {
+    for (const key of DRAFT_LINE_SEARCH_KEYS) parts.push(line?.[key]);
+  }
+  return parts
+    .filter((v) => typeof v === 'string' || typeof v === 'number')
+    .map((v) => String(v).toLowerCase())
+    .join(' ');
+}
+
+/** Drafts matching every word of `query` (case-insensitive); all rows when the query is blank. */
+export function filterDraftsBySearch(rows, query) {
+  const words = String(query || '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.length) return rows;
+  return rows.filter((row) => {
+    const text = draftSearchText(row);
+    return words.every((w) => text.includes(w));
+  });
+}

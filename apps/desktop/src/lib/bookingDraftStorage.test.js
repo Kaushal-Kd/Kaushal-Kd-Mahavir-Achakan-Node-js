@@ -9,6 +9,7 @@ import {
   resolveReusableBookingDraftId,
   upsertBookingDraft,
   writeDraftList,
+  filterDraftsBySearch,
 } from './bookingDraftStorage.js';
 
 const LIST_KEY = 'wrs.booking_drafts_v1';
@@ -243,5 +244,40 @@ describe('shop scoping and sync hooks', () => {
     const id = storage.resolveReusableBookingDraftId({ id: 'mine', snapshot: { customer: { id: 'c1' } }, title: 'Ravi' });
     storage.setBookingDraftUserResolver(null);
     assert.equal(id, 'mine');
+  });
+});
+
+describe('filterDraftsBySearch', () => {
+  const rows = [
+    {
+      id: 'a',
+      title: 'Ramesh Patel',
+      userName: 'Mehul',
+      snapshot: {
+        contactNo1: '9876543210',
+        billBookNo: 'BB-77',
+        lines: [{ name_snapshot: 'Red Sherwani', code_snapshot: 'SH-0042' }],
+      },
+    },
+    { id: 'b', title: 'Untitled booking', userName: 'Vijay', snapshot: { customerQuery: 'suresh' } },
+  ];
+  const ids = (q) => filterDraftsBySearch(rows, q).map((r) => r.id);
+
+  it('returns every draft for a blank search', () => {
+    assert.deepEqual(ids('  '), ['a', 'b']);
+  });
+
+  it('matches customer, mobile, item code, bill book no and who saved it', () => {
+    assert.deepEqual(ids('ramesh'), ['a']);
+    assert.deepEqual(ids('98765'), ['a']);
+    assert.deepEqual(ids('sh-0042'), ['a']);
+    assert.deepEqual(ids('bb-77'), ['a']);
+    assert.deepEqual(ids('VIJAY'), ['b']);
+    assert.deepEqual(ids('suresh'), ['b']);
+  });
+
+  it('needs every word to match', () => {
+    assert.deepEqual(ids('ramesh sherwani'), ['a']);
+    assert.deepEqual(ids('ramesh vijay'), []);
   });
 });
