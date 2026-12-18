@@ -42,7 +42,6 @@ export async function listDrafts(shopId, { kind, userId, onlyMine, light = false
     .leftJoin('users as u', 'u.id', 'd.user_id')
     .where({ 'd.shop_id': shopId })
     .whereNull('d.deleted_at')
-    .orderBy('d.created_at', 'asc')
     .select(
       'd.id',
       'd.shop_id',
@@ -57,7 +56,10 @@ export async function listDrafts(shopId, { kind, userId, onlyMine, light = false
     );
   if (kind) qb.andWhere('d.kind', kind);
   if (onlyMine && userId) qb.andWhere('d.user_id', userId);
-  const rows = (await qb).map(normalizeDraftRow);
+  // Sorted here: MySQL runs out of sort memory ordering rows with large JSON drafts.
+  const rows = (await qb)
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at))
+    .map(normalizeDraftRow);
   return light ? rows.map(toPreviewRow) : rows;
 }
 
