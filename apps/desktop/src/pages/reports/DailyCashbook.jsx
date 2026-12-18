@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatCurrency, formatDate, todayIndiaISODate } from '@wrs/shared';
+import { canSeeFinanceTotals, formatCurrency, formatDate, todayIndiaISODate } from '@wrs/shared';
 import { Calendar, Info } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -10,6 +10,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import Skeleton from '../../components/ui/Skeleton.jsx';
 import TableHeaderLabel from '../../components/ui/TableHeaderLabel.jsx';
 import { reportsApi } from '../../lib/api/reports.js';
+import { useAuthStore } from '../../stores/authStore.js';
 import { syncService } from '../../services/syncService.js';
 import DailyCashbookBreakdownModal from './DailyCashbookBreakdownModal.jsx';
 import AdminPasswordModal from '../../components/ui/AdminPasswordModal.jsx';
@@ -21,6 +22,7 @@ function normGroupLabel(group) {
 }
 
 const DailyCashbook = () => {
+  const showTotals = canSeeFinanceTotals(useAuthStore((s) => s.user));
   const [dateDraft, setDateDraft] = useState(() => todayIndiaISODate());
   const [appliedDate, setAppliedDate] = useState(() => todayIndiaISODate());
   const [breakdownTarget, setBreakdownTarget] = useState(null);
@@ -155,7 +157,7 @@ const DailyCashbook = () => {
         activity for the day. Cash counters remain visible even with no movement so each floor can be closed independently.
       </p>
 
-      {!isLoading && groupSummaryRows.length > 0 ? (
+      {showTotals && !isLoading && groupSummaryRows.length > 0 ? (
         <Card padded className="border border-gray-200 mb-4">
           <div className="text-xs font-semibold text-gray-900 mb-2">Account group summary</div>
           <div className="overflow-x-auto">

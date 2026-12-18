@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { formatCurrency, formatDate } from '@wrs/shared';
+import { canSeeFinanceTotals, formatCurrency, formatDate } from '@wrs/shared';
 import { Download, Scale, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import BookingBillLink from '../../components/booking/BookingBillLink.jsx';
@@ -10,6 +10,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import TableColumnPicker from '../../components/ui/TableColumnPicker.jsx';
 import Select from '../../components/ui/Select.jsx';
 import { useDataTableColumns } from '../../hooks/useDataTableColumns.js';
+import { useAuthStore } from '../../stores/authStore.js';
 import { buildBillBookNoColumn } from '../../lib/billBookNoColumn.js';
 import { reportsApi } from '../../lib/api/reports.js';
 import {
@@ -30,6 +31,7 @@ function returnStatusLabel(status) {
 }
 
 const PendingBills = () => {
+  const showTotals = canSeeFinanceTotals(useAuthStore((s) => s.user));
   const [searchDraft, setSearchDraft] = useState('');
   const [search, setSearch] = useState('');
   const [from, setFrom] = useState('');
@@ -210,16 +212,20 @@ const PendingBills = () => {
         subtitle: subtitleParts.join(' · '),
         columns: pdfColumns,
         rows: exportRows,
-        footerTotals: {
-          total_amount: formatCurrency(totalBill),
-          advance_amount: formatCurrency(totalAdvance),
-          balance: formatCurrency(totalPending),
-        },
-        summary: [
-          { label: 'Total Bill Amount', value: formatCurrency(totalBill) },
-          { label: 'Total Advance Amount', value: formatCurrency(totalAdvance) },
-          { label: 'Total Pending Amount', value: formatCurrency(totalPending) },
-        ],
+        ...(showTotals
+          ? {
+              footerTotals: {
+                total_amount: formatCurrency(totalBill),
+                advance_amount: formatCurrency(totalAdvance),
+                balance: formatCurrency(totalPending),
+              },
+              summary: [
+                { label: 'Total Bill Amount', value: formatCurrency(totalBill) },
+                { label: 'Total Advance Amount', value: formatCurrency(totalAdvance) },
+                { label: 'Total Pending Amount', value: formatCurrency(totalPending) },
+              ],
+            }
+          : {}),
       });
     });
   };

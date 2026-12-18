@@ -484,3 +484,12 @@ export function incomeExpenseReportSides(user, action = ACTIONS.VIEW) {
     expense: hasPermission(user, EXPENSE_REPORT_KEY, action),
   };
 }
+
+/**
+ * Report totals (income/expense/profit, day totals, pending totals, GST
+ * totals) are for shop admins only; other roles still see the rows.
+ * @param {{ role?: string } | null | undefined} user
+ */
+export function canSeeFinanceTotals(user) {
+  return user?.role === 'super_admin' || user?.role === 'shop_admin';
+}

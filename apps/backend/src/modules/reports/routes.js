@@ -14,6 +14,7 @@ import {
   addDays,
   todayIndiaISODate,
   toLocalISODate,
+  canSeeFinanceTotals,
   incomeExpenseReportSides,
 } from '@wrs/shared';
 
@@ -31,6 +32,12 @@ import { getProductHistoryReport } from './productHistoryService.js';
 import { getProductPerformanceReport } from './productPerformanceService.js';
 import { getSalesmanReport } from './salesmanReportService.js';
 import { getTrialBalanceReport } from './trialBalanceService.js';
+
+/** Report totals are shop-admin only; other roles get the rows without `summary`. */
+export function withoutTotalsUnlessAdmin(request, data) {
+  if (canSeeFinanceTotals(request.authUser) || !data || typeof data !== 'object') return data;
+  return { ...data, summary: null };
+}
 
 export default async function reportRoutes(fastify) {
   fastify.addHook('onRequest', fastify.authenticate);
@@ -196,7 +203,7 @@ export default async function reportRoutes(fastify) {
   fastify.get('/pending-bills', async (request) => {
     const query = validate(pendingBillsQuerySchema, request.query || {});
     const data = await listPendingBills(request.shopId, query);
-    return { ok: true, data };
+    return { ok: true, data: withoutTotalsUnlessAdmin(request, data) };
   });
 
   /** Paper bill-book numbers by delivery/booking date — Delivery "Bill book print". */
@@ -211,7 +218,7 @@ export default async function reportRoutes(fastify) {
     const query = validate(incomeExpenseQuerySchema, request.query || {});
     const sides = incomeExpenseReportSides(request.authUser);
     const data = await getIncomeExpenseReport(request.shopId, query, sides);
-    return { ok: true, data };
+    return { ok: true, data: withoutTotalsUnlessAdmin(request, data) };
   });
 
   /** Dr/Cr lines for one payment account (journal, receipt, income/expense, booking payments). */
@@ -232,7 +239,7 @@ export default async function reportRoutes(fastify) {
   fastify.get('/daily-cashbook', async (request) => {
     const query = validate(dailyCashbookQuerySchema, request.query || {});
     const data = await getDailyCashbookReport(request.shopId, query);
-    return { ok: true, data };
+    return { ok: true, data: withoutTotalsUnlessAdmin(request, data) };
   });
 
   fastify.get('/daily-cashbook/reconciliations', async (request) => {

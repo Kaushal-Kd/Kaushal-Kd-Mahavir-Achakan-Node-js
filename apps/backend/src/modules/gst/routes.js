@@ -3,6 +3,7 @@ import {
   gstReportQuerySchema,
   gstInvoiceQuerySchema,
   gstSourceTypeSchema,
+  canSeeFinanceTotals,
 } from '@wrs/shared';
 import { z } from 'zod';
 
@@ -72,7 +73,9 @@ export default async function gstRoutes(fastify) {
 
   fastify.get('/report', async (request) => {
     const query = validate(gstReportQuerySchema, request.query || {});
-    return { ok: true, data: await listGstBills(request.shopId, query) };
+    const data = await listGstBills(request.shopId, query);
+    if (!canSeeFinanceTotals(request.authUser)) return { ok: true, data: { ...data, summary: null } };
+    return { ok: true, data };
   });
 
   fastify.post('/:id/convert-to-kaccha', async (request) => {

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   ACTIONS,
   MENU_PERMISSION_TARGETS,
+  canSeeFinanceTotals,
   hasPermission,
   incomeExpenseReportSides,
   permissionActionsForScreen,
@@ -70,4 +71,13 @@ test('permissions saved with the old combined key grant both report sides', () =
   assert.deepEqual(incomeExpenseReportSides(legacy), { income: true, expense: true });
   assert.deepEqual(incomeExpenseReportSides(legacy, ACTIONS.EXPORT), { income: true, expense: true });
   assert.deepEqual(incomeExpenseReportSides(legacy, ACTIONS.PRINT), { income: false, expense: false });
+});
+
+test('only shop admins see finance report totals', () => {
+  assert.equal(canSeeFinanceTotals({ role: 'shop_admin' }), true);
+  assert.equal(canSeeFinanceTotals({ role: 'super_admin' }), true);
+  for (const role of ['manager', 'salesman', 'accountant', 'viewer']) {
+    assert.equal(canSeeFinanceTotals({ role }), false, role);
+  }
+  assert.equal(canSeeFinanceTotals(null), false);
 });
