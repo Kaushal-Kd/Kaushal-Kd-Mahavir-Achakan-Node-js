@@ -74,6 +74,9 @@ const ProductHistoryTable = ({ rows, loading, fetchError, onEdit }) => {
             <th className="text-left">
               <TableHeaderLabel>Contact Number</TableHeaderLabel>
             </th>
+            <th className="text-left min-w-[10rem]">
+              <TableHeaderLabel>Address</TableHeaderLabel>
+            </th>
             <th className="text-right bg-brand text-white normal-case font-semibold">
               <TableHeaderLabel align="right" nowrap>
                 Action
@@ -107,7 +110,8 @@ const ProductHistoryTable = ({ rows, loading, fetchError, onEdit }) => {
               <td className="px-3 py-2 font-medium text-gray-800 min-w-[10rem]">
                 {r.customer_name || '—'}
               </td>
-              <td className="px-3 py-2 text-gray-600">{r.customer_phone || '—'}</td>
+              <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{r.customer_phone || '—'}</td>
+              <td className="px-3 py-2 text-gray-600 min-w-[10rem]">{r.customer_address || '—'}</td>
               <td className="px-3 py-2 text-right bg-brand-light/30">
                 {onEdit ? (
                   <Button
@@ -144,6 +148,7 @@ ProductHistoryTable.propTypes = {
       rent: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
       customer_name: PropTypes.string,
       customer_phone: PropTypes.string,
+      customer_address: PropTypes.string,
     })
   ).isRequired,
   loading: PropTypes.bool,

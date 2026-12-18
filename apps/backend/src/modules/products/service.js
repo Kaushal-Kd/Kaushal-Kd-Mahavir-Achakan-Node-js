@@ -1675,8 +1675,8 @@ export async function listProductRentalHistory(shopId, productId, query) {
       'oi.qty',
       'oi.line_total as rent',
       'c.name as customer_name',
-      'c.phone1 as customer_phone',
-      'c.address as customer_address'
+      knex.raw("COALESCE(NULLIF(TRIM(o.contact_phone1), ''), c.phone1) as customer_phone"),
+      knex.raw("COALESCE(NULLIF(TRIM(o.contact_address), ''), c.address) as customer_address")
     );
 
   return rows.map((r) => ({
@@ -1760,8 +1760,8 @@ export async function listProductSaleHistory(shopId, productId, query) {
     knex.raw('COALESCE(o.delivery_time, o.booking_time) as event_time'),
     knex.raw('NULL as event_at'),
     knex.raw('COALESCE(o.pickup_name, c.name) as customer_name'),
-    knex.raw('COALESCE(o.contact_phone1, c.phone1) as customer_phone'),
-    'c.address as customer_address',
+    knex.raw("COALESCE(NULLIF(TRIM(o.contact_phone1), ''), c.phone1) as customer_phone"),
+    knex.raw("COALESCE(NULLIF(TRIM(o.contact_address), ''), c.address) as customer_address"),
     'oi.qty',
     'oi.line_total as amount',
     'o.status'
