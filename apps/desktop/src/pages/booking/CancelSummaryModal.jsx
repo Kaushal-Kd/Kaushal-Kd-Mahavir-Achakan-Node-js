@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { formatCurrency, round2 } from '@wrs/shared';
+import { formatCurrency, nowDatetimeLocal, round2 } from '@wrs/shared';
 import { Info } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
@@ -14,6 +14,7 @@ import { ordersApi } from '../../lib/api/orders.js';
 import useFreshQueryData from '../../hooks/useFreshQueryData.js';
 import { paymentAccountsApi } from '../../lib/api/paymentAccounts.js';
 import { securityAccountsApi } from '../../lib/api/securityAccounts.js';
+import { indiaLocalToIso } from '../../lib/indiaLocalDateTime.js';
 import { invalidateOrderDomain } from '../../lib/queryInvalidation.js';
 import { toast } from '../../stores/uiStore.js';
 import ModalSecurityOnOrderHint from './ModalSecurityOnOrderHint.jsx';
@@ -48,6 +49,8 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
   const [securityAccountId, setSecurityAccountId] = useState('');
   const [securityTxOpen, setSecurityTxOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [canceledAtLocal, setCanceledAtLocal] = useState(nowDatetimeLocal);
+  const [canceledAtEdited, setCanceledAtEdited] = useState(false);
 
   const orderQuery = useQuery({
     queryKey: ['order', orderId, 'cancel-summary'],
@@ -148,7 +151,11 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
     setSecurityRefundAmount('');
     setSecurityAccountId('');
     setConfirmOpen(false);
+    setCanceledAtLocal(nowDatetimeLocal());
+    setCanceledAtEdited(false);
   }, [isOpen, orderId]);
+
+  const canceledAtIso = canceledAtEdited ? indiaLocalToIso(canceledAtLocal) : null;
 
   const buildCancelPayload = () => ({
     refund_amount: refundNum,
@@ -157,6 +164,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
     security_account_id: securityRefundNum > 0 ? securityAccountId : null,
     credit_note_amount: autoCreditNoteNum,
     credit_note_remarks: autoCreditNoteNum > 0 ? CREDIT_NOTE_REMARKS : null,
+    ...(canceledAtIso ? { canceled_at: canceledAtIso } : {}),
   });
 
   const cancelMut = useMutation({
@@ -207,6 +215,16 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
     if (securityRefundNum > 0 && !securityAccountId) {
       toast.error('Select security account');
       return false;
+    }
+    if (canceledAtEdited) {
+      if (!canceledAtIso) {
+        toast.error('Select the cancel date & time');
+        return false;
+      }
+      if (Date.parse(canceledAtIso) > Date.now() + 60_000) {
+        toast.error('Cancel date & time cannot be in the future');
+        return false;
+      }
     }
     return true;
   };
@@ -383,6 +401,26 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
                   <span className="text-[10px] text-gray-500">No accounts</span>
                 )}
               </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div className="min-w-0">
+              <label htmlFor="cancel-canceled-at" className="block text-[10px] font-medium text-gray-600 mb-1">
+                Cancel date &amp; time
+              </label>
+              <input
+                id="cancel-canceled-at"
+                type="datetime-local"
+                required
+                max={nowDatetimeLocal()}
+                value={canceledAtLocal}
+                onChange={(e) => {
+                  setCanceledAtLocal(e.target.value);
+                  setCanceledAtEdited(true);
+                }}
+                className="input w-full h-9 py-1 px-2 text-[11px]"
+              />
             </div>
           </div>
 

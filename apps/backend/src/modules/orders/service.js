@@ -3498,6 +3498,7 @@ export async function cancelOrder(shopId, orderId, userId, body = {}) {
     if (!order) throw notFound('Order not found');
     await assertNoIssuedGstInvoice(trx, shopId, orderId);
 
+    const canceledAt = resolveManualCanceledAt(body.canceled_at, order);
     const refundAmt = round2(Number(body.refund_amount || 0));
     const creditAmt = round2(Number(body.credit_note_amount || 0));
     const securityRefundAmt = round2(Number(body.security_refund_amount || 0));
@@ -3590,7 +3591,7 @@ export async function cancelOrder(shopId, orderId, userId, body = {}) {
     }
     await trx('orders').where({ id: orderId }).update({
       status: 'cancelled',
-      canceled_at: trx.fn.now(),
+      canceled_at: canceledAt || trx.fn.now(),
       updated_at: trx.fn.now(),
     });
     await trx('order_edit_logs').insert({
@@ -4131,6 +4132,24 @@ export async function applyManualDeliveredAt(trx, shopId, orderId, deliveredAtIs
 }
 
 const RETURNED_STATUSES = new Set(['returned', 'closed']);
+
+/**
+ * Manual cancel instant from the cancel popup; null means "now".
+ * Not in the future, and not on a day before the booking date.
+ */
+export function resolveManualCanceledAt(canceledAtIso, order) {
+  if (!canceledAtIso) return null;
+  const at = new Date(canceledAtIso);
+  if (Number.isNaN(at.getTime())) throw badRequest('Invalid cancel date & time');
+  if (at.getTime() > Date.now() + DELIVERED_AT_FUTURE_SLACK_MS) {
+    throw badRequest('Cancel date & time cannot be in the future');
+  }
+  const bookingDay = order?.booking_date ? toLocalISODate(new Date(order.booking_date)) : null;
+  if (bookingDay && toLocalISODate(at) < bookingDay) {
+    throw badRequest('Cancel date & time cannot be before the booking date');
+  }
+  return at;
+}
 
 /**
  * Same as applyManualDeliveredAt for returns: stamps the lines received in this settlement

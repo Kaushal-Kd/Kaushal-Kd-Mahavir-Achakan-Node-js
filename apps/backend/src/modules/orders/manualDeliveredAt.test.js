@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { applyManualDeliveredAt, applyManualReturnedAt } from './service.js';
+import { applyManualDeliveredAt, applyManualReturnedAt, resolveManualCanceledAt } from './service.js';
 
 function fakeTrx(orderRow = { status: 'delivered' }) {
   const calls = [];
@@ -66,4 +66,17 @@ test('stamps received product lines and the fully returned order', async () => {
     ['order_items', at],
     ['orders', at],
   ]);
+});
+
+test('manual cancel time: blank means now, rejects future and days before booking', () => {
+  const order = { booking_date: new Date('2026-11-30T00:00:00.000Z') };
+  assert.equal(resolveManualCanceledAt(null, order), null);
+  const at = resolveManualCanceledAt('2026-12-01T05:30:00.000Z', order);
+  assert.equal(at.toISOString(), '2026-12-01T05:30:00.000Z');
+  assert.throws(
+    () => resolveManualCanceledAt(new Date(Date.now() + 3600_000).toISOString(), order),
+    /future/
+  );
+  assert.throws(() => resolveManualCanceledAt('2026-11-29T10:00:00.000Z', order), /before the booking/);
+  assert.throws(() => resolveManualCanceledAt('not a date', order), /Invalid/);
 });

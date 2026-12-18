@@ -47,6 +47,12 @@ export const cancelOrderBodySchema = z
     security_account_id: z.string().trim().max(80).optional().nullable(),
     credit_note_amount: z.coerce.number().nonnegative().default(0),
     credit_note_remarks: z.string().trim().max(2000).optional().nullable(),
+    canceled_at: z
+      .string()
+      .trim()
+      .refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid cancel date & time')
+      .nullable()
+      .optional(),
   })
   .superRefine((data, ctx) => {
     const refund = Number(data.refund_amount || 0);
