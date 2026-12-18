@@ -1,5 +1,7 @@
 import { v4 as uuid } from 'uuid';
 
+import { bookingDraftPreviewSnapshot } from '@wrs/shared';
+
 import knex from '../../db/knex.js';
 import { badRequest, forbidden, notFound } from '../../utils/errors.js';
 
@@ -21,6 +23,12 @@ function normalizeDraftRow(row) {
   return { ...row, data: parseJSONSafe(row.data) };
 }
 
+/** Booking draft without its heavy line data; the device fetches the full draft on open. */
+function toPreviewRow(row) {
+  if (row.kind !== 'booking' || !row.data?.snapshot) return row;
+  return { ...row, partial: true, data: { snapshot: bookingDraftPreviewSnapshot(row.data.snapshot) } };
+}
+
 /**
  * List drafts for a shop, optionally filtered by kind. Returns the user who
  * created each draft so the UI can show "added by".
@@ -29,10 +37,11 @@ function normalizeDraftRow(row) {
  * availability cart is the common case — but callers may pass `onlyMine` to
  * restrict to the authenticated user.
  */
-export async function listDrafts(shopId, { kind, userId, onlyMine } = {}) {
+export async function listDrafts(shopId, { kind, userId, onlyMine, light = false } = {}) {
   const qb = knex('drafts as d')
     .leftJoin('users as u', 'u.id', 'd.user_id')
     .where({ 'd.shop_id': shopId })
+    .whereNull('d.deleted_at')
     .orderBy('d.created_at', 'asc')
     .select(
       'd.id',
@@ -48,8 +57,18 @@ export async function listDrafts(shopId, { kind, userId, onlyMine } = {}) {
     );
   if (kind) qb.andWhere('d.kind', kind);
   if (onlyMine && userId) qb.andWhere('d.user_id', userId);
-  const rows = await qb;
-  return rows.map(normalizeDraftRow);
+  const rows = (await qb).map(normalizeDraftRow);
+  return light ? rows.map(toPreviewRow) : rows;
+}
+
+export async function getDraft(shopId, id) {
+  const row = await knex('drafts as d')
+    .leftJoin('users as u', 'u.id', 'd.user_id')
+    .where({ 'd.id': id, 'd.shop_id': shopId })
+    .whereNull('d.deleted_at')
+    .first('d.*', 'u.name as user_name', 'u.email as user_email');
+  if (!row) throw notFound('Draft not found');
+  return normalizeDraftRow(row);
 }
 
 export async function createDraft(shopId, userId, { kind, data, title }) {
@@ -74,10 +93,11 @@ export async function createDraft(shopId, userId, { kind, data, title }) {
   return normalizeDraftRow(row);
 }
 
-export async function updateDraft(shopId, id, { data, title, kind }) {
+export async function updateDraft(shopId, id, { data, title, kind }, { revive = false } = {}) {
   const existing = await knex('drafts').where({ id, shop_id: shopId }).first();
-  if (!existing) throw notFound('Draft not found');
+  if (!existing || (existing.deleted_at && !revive)) throw notFound('Draft not found');
   const patch = { updated_at: knex.fn.now() };
+  if (revive) patch.deleted_at = null;
   if (data !== undefined) patch.data = data == null ? null : JSON.stringify(data);
   if (title !== undefined) patch.title = title ? String(title).slice(0, 200) : null;
   if (kind !== undefined) {
@@ -105,7 +125,8 @@ export async function upsertDraft(shopId, userId, id, { kind, data, title }) {
   const existing = await knex('drafts').where({ id }).first('id', 'shop_id', 'kind');
   if (existing && existing.shop_id !== shopId) throw forbidden('Draft belongs to another shop');
   if (existing && existing.kind !== kind) throw badRequest('Draft kind cannot change');
-  if (existing) return updateDraft(shopId, id, { data, title });
+  // A device still holding unsaved edits re-saves a draft deleted elsewhere, as before.
+  if (existing) return updateDraft(shopId, id, { data, title }, { revive: true });
   await knex('drafts').insert({
     id,
     shop_id: shopId,
@@ -122,20 +143,21 @@ export async function upsertDraft(shopId, userId, id, { kind, data, title }) {
 }
 
 export async function deleteDraft(shopId, id) {
-  const existing = await knex('drafts').where({ id, shop_id: shopId }).first();
+  const existing = await knex('drafts').where({ id, shop_id: shopId }).whereNull('deleted_at').first();
   if (!existing) throw notFound('Draft not found');
-  await knex('drafts').where({ id, shop_id: shopId }).del();
+  await knex('drafts').where({ id, shop_id: shopId }).update({ deleted_at: knex.fn.now() });
   return existing;
 }
 
 /**
  * Bulk-delete drafts for a shop. Supports filtering by kind, a list of ids,
- * or a single user_id. Returns the number of rows removed.
+ * or a single user_id. Rows are only marked deleted so they can be restored.
+ * Returns the number of rows removed.
  */
 export async function deleteDrafts(shopId, { kind, ids, userId } = {}) {
-  const qb = knex('drafts').where({ shop_id: shopId });
+  const qb = knex('drafts').where({ shop_id: shopId }).whereNull('deleted_at');
   if (kind) qb.andWhere({ kind });
   if (Array.isArray(ids) && ids.length) qb.whereIn('id', ids);
   if (userId) qb.andWhere({ user_id: userId });
-  return qb.del();
+  return qb.update({ deleted_at: knex.fn.now() });
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { mergeServerDrafts } from './bookingDraftMerge.js';
+import { mergeServerDrafts, shrinkSyncedDrafts } from './bookingDraftMerge.js';
 
 const snap = { v: 1, lines: [] };
 const server = (id, at, extra = {}) => ({
@@ -49,4 +49,34 @@ test('drops drafts deleted or booked elsewhere, uploads never-synced ones', () =
 test('a delete waiting to sync is not brought back', () => {
   const { rows } = mergeServerDrafts([], [server('a', 1000)], { pendingDeletes: ['a'] });
   assert.equal(rows.length, 0);
+});
+
+test('a draft list preview from the server is marked partial and never pushed back', () => {
+  const server = [
+    { id: 'p', title: 'P', updated_at: '2026-12-17T10:00:00Z', partial: true, data: { snapshot: { lines: [{ name_snapshot: 'X' }] } } },
+  ];
+  const first = mergeServerDrafts([], server);
+  assert.equal(first.rows[0].partial, true);
+  assert.deepEqual(first.toPush, []);
+  const gone = mergeServerDrafts([{ ...first.rows[0], syncedAt: 0 }], []);
+  assert.deepEqual(gone.rows, []);
+  assert.deepEqual(gone.toPush, []);
+});
+
+test('saved drafts shrink to a preview but unsaved and open drafts keep everything', () => {
+  const full = { lines: [{ name_snapshot: 'A', accessories: [1, 2, 3] }] };
+  const preview = (snap) => ({ lines: snap.lines.map((l) => ({ name_snapshot: l.name_snapshot })) });
+  const rows = shrinkSyncedDrafts(
+    [
+      { id: 'saved', syncedAt: 1, dirty: false, snapshot: full },
+      { id: 'open', syncedAt: 1, dirty: false, snapshot: full },
+      { id: 'unsaved', syncedAt: 1, dirty: true, snapshot: full },
+      { id: 'never', snapshot: full },
+    ],
+    { keepId: 'open', preview }
+  );
+  assert.deepEqual(rows[0], { id: 'saved', syncedAt: 1, dirty: false, partial: true, snapshot: { lines: [{ name_snapshot: 'A' }] } });
+  assert.equal(rows[1].snapshot, full);
+  assert.equal(rows[2].snapshot, full);
+  assert.equal(rows[3].snapshot, full);
 });

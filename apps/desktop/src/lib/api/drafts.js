@@ -9,6 +9,7 @@ import { deleteWithAdminPassword } from './deleteWithAdminPassword.js';
  */
 export const draftsApi = {
   list: (params) => api.get('/drafts', { params }).then(unwrap),
+  get: (id) => api.get(`/drafts/${id}`).then(unwrap),
   create: (payload) => api.post('/drafts', payload).then(unwrap),
   update: (id, payload) => api.put(`/drafts/${id}`, payload).then(unwrap),
   upsert: (id, payload) => api.post(`/drafts/${id}/upsert`, payload).then(unwrap),

@@ -2,6 +2,7 @@ import {
   createDraft,
   deleteDraft,
   deleteDrafts,
+  getDraft,
   listDrafts,
   updateDraft,
   upsertDraft,
@@ -24,11 +25,19 @@ export default async function draftRoutes(fastify) {
     const onlyMine = ['1', 'true', 'yes'].includes(
       String(request.query?.mine || '').toLowerCase()
     );
+    const light = ['1', 'true', 'yes'].includes(String(request.query?.light || '').toLowerCase());
     const data = await listDrafts(request.shopId, {
       kind,
       userId: request.authUser.id,
       onlyMine,
+      light,
     });
+    return { ok: true, data };
+  });
+
+  fastify.get('/:id', async (request) => {
+    const { id } = validate(draftUpsertParamsSchema, request.params || {});
+    const data = await getDraft(request.shopId, id);
     return { ok: true, data };
   });
 

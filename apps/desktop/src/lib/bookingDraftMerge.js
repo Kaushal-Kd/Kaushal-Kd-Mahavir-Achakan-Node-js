@@ -34,6 +34,7 @@ export function mergeServerDrafts(localRows, serverRows, { shopId = null, pendin
       title: s.title || 'Untitled draft',
       updatedAt: serverAt || Date.now(),
       snapshot,
+      partial: Boolean(s.partial),
       shopId: s.shop_id || shopId,
       dirty: false,
       syncedAt: serverAt,
@@ -44,8 +45,22 @@ export function mergeServerDrafts(localRows, serverRows, { shopId = null, pendin
   for (const local of localRows || []) {
     if (serverIds.has(local.id) || deleted.has(local.id)) continue;
     if (local.syncedAt && !local.dirty) continue;
+    if (local.partial) continue;
     rows.push(local);
     toPush.push(local.id);
   }
   return { rows, toPush };
+}
+
+/**
+ * Swap the full snapshot of saved drafts for a small preview so this device can list
+ * every draft of the shop without filling browser storage. Drafts with unsaved edits
+ * and the one open in the form keep their full snapshot.
+ */
+export function shrinkSyncedDrafts(rows, { keepId = null, preview } = {}) {
+  return (rows || []).map((row) => {
+    if (!row || row.partial || row.dirty || !row.syncedAt || row.id === keepId) return row;
+    const snapshot = preview(row.snapshot);
+    return snapshot ? { ...row, snapshot, partial: true } : row;
+  });
 }

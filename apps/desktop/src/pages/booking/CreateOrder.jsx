@@ -138,6 +138,7 @@ import {
   setActiveDraftId as persistActiveDraftStorageKey,
   upsertBookingDraft,
 } from '../../lib/bookingDraftStorage.js';
+import { loadFullBookingDraft } from '../../lib/bookingDraftSync.js';
 import {
   accessoryPickerAvailableQty,
   compositeAccessoryDisplayOrder,
@@ -1810,7 +1811,8 @@ const CreateOrder = ({ mode, orderId }) => {
       bookingDraftIdRef.current ||
       getActiveDraftId();
     const stored = existingId ? readDraftList().find((d) => d.id === existingId) : null;
-    const storedLines = Array.isArray(stored?.snapshot?.lines) ? stored.snapshot.lines : [];
+    const storedLines =
+      !stored?.partial && Array.isArray(stored?.snapshot?.lines) ? stored.snapshot.lines : [];
     if (
       snapLineCount === 0 &&
       storedLines.length > 0 &&
@@ -1822,8 +1824,8 @@ const CreateOrder = ({ mode, orderId }) => {
     }
     if (isSnapshotTriviallyEmpty(snap)) {
       if (skipDraftPersistRef.current || justStartedBlankDraftRef.current) return false;
+      // Leave the saved draft alone: only Delete or creating the booking removes it.
       if (bookingDraftIdRef.current) {
-        removeBookingDraft(bookingDraftIdRef.current);
         setBookingDraftId(null);
         persistActiveDraftStorageKey(null);
         bookingDraftIdRef.current = null;
@@ -1870,7 +1872,7 @@ const CreateOrder = ({ mode, orderId }) => {
   }, [applyBookingDraftSnapshot, flushBookingDraftToStorage, getBlankBookingSnapshot]);
 
   const handleResumeDraft = useCallback(
-    (row) => {
+    async (row) => {
       if (!row?.id) return;
       const currentId = bookingDraftIdRef.current;
       if (currentId && currentId !== row.id) {
@@ -1879,16 +1881,21 @@ const CreateOrder = ({ mode, orderId }) => {
       skipDraftPersistRef.current = true;
       draftRestoreKeepLinesRef.current = true;
       const fromList = readDraftList().find((x) => x.id === row.id);
-      if (!fromList?.snapshot) {
+      const snapshot = fromList?.partial ? await loadFullBookingDraft(row.id) : fromList?.snapshot;
+      if (!snapshot) {
         skipDraftPersistRef.current = false;
         draftRestoreKeepLinesRef.current = false;
-        toast.error('Draft not found');
+        toast.error(
+          fromList?.partial
+            ? 'Could not open this draft. Check the internet connection and try again.'
+            : 'Draft not found'
+        );
         return;
       }
       bookingDraftIdRef.current = row.id;
       setBookingDraftId(row.id);
       persistActiveDraftStorageKey(row.id);
-      applyBookingDraftSnapshot(fromList.snapshot);
+      applyBookingDraftSnapshot(snapshot);
       if (fromList.updatedAt) setLastDraftSavedAt(Number(fromList.updatedAt) || Date.now());
       setDraftSaveStatus('saved');
       window.setTimeout(() => {
@@ -4342,19 +4349,35 @@ const CreateOrder = ({ mode, orderId }) => {
       return;
     }
 
+    draftHydrateDoneRef.current = true;
     skipDraftPersistRef.current = true;
     draftRestoreKeepLinesRef.current = true;
-    applyBookingDraftSnapshot(row.snapshot);
-    bookingDraftIdRef.current = resumeId;
-    setBookingDraftId(resumeId);
-    if (row.updatedAt) setLastDraftSavedAt(Number(row.updatedAt) || Date.now());
-    setDraftSaveStatus('saved');
-
-    window.setTimeout(() => {
+    const restore = (snapshot) => {
+      applyBookingDraftSnapshot(snapshot);
+      bookingDraftIdRef.current = resumeId;
+      setBookingDraftId(resumeId);
+      if (row.updatedAt) setLastDraftSavedAt(Number(row.updatedAt) || Date.now());
+      setDraftSaveStatus('saved');
+      window.setTimeout(() => {
+        skipDraftPersistRef.current = false;
+        draftRestoreKeepLinesRef.current = false;
+      }, 1200);
+    };
+    if (!row.partial) {
+      restore(row.snapshot);
+      return;
+    }
+    void loadFullBookingDraft(resumeId).then((snapshot) => {
+      if (getActiveDraftId() !== resumeId || bookingDraftIdRef.current) return;
+      if (snapshot) {
+        restore(snapshot);
+        return;
+      }
       skipDraftPersistRef.current = false;
       draftRestoreKeepLinesRef.current = false;
-    }, 1200);
-    draftHydrateDoneRef.current = true;
+      persistActiveDraftStorageKey(null);
+      toast.error('Could not open the draft. Check the internet connection and open it again from Drafts.');
+    });
   }, [
     isEditMode,
     applyBookingDraftSnapshot,

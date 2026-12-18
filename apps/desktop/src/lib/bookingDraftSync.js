@@ -9,7 +9,9 @@ import {
   setBookingDraftUserResolver,
   writeDraftList,
 } from './bookingDraftStorage.js';
-import { mergeServerDrafts, toMs } from './bookingDraftMerge.js';
+import { bookingDraftPreviewSnapshot } from '@wrs/shared';
+
+import { mergeServerDrafts, shrinkSyncedDrafts, toMs } from './bookingDraftMerge.js';
 
 export { mergeServerDrafts };
 
@@ -63,7 +65,7 @@ async function pushDraftNow(rawId) {
   if (!canSync()) return;
   const id = ensureUuidId(rawId);
   const row = id ? readDraftList().find((d) => d.id === id) : null;
-  if (!row?.snapshot) return;
+  if (!row?.snapshot || row.partial) return;
   const pushedAt = row.updatedAt;
   try {
     const res = await draftsApi.upsert(id, {
@@ -84,7 +86,7 @@ async function pushDraftNow(rawId) {
       userName: saved?.user_name || saved?.user_email || current[idx].userName || null,
       createdBy: current[idx].createdBy || saved?.user_id || null,
     };
-    writeDraftList(current);
+    writeDraftList(shrinkSyncedDrafts(current, { keepId: getActiveDraftId(), preview: bookingDraftPreviewSnapshot }));
     notifyChanged();
   } catch {
     /* stays dirty; the next pull or save retries */
@@ -131,15 +133,15 @@ export function pullBookingDrafts({ force = false } = {}) {
   pullInFlight = (async () => {
     try {
       await flushPendingDeletes();
-      const res = await draftsApi.list({ kind: BOOKING_DRAFT_KIND });
+      const res = await draftsApi.list({ kind: BOOKING_DRAFT_KIND, light: 1 });
       if (currentDraftShopId() !== shopId) return false;
       lastPullAt = Date.now();
       const { rows, toPush } = mergeServerDrafts(readDraftList(), res?.data || [], {
         shopId,
         pendingDeletes: readPendingDeletes(),
       });
-      writeDraftList(rows);
       const active = getActiveDraftId();
+      writeDraftList(shrinkSyncedDrafts(rows, { keepId: active, preview: bookingDraftPreviewSnapshot }));
       if (active && !rows.some((row) => row.id === active)) setActiveDraftId(null);
       toPush.forEach((id) => schedulePush(id, 0));
       notifyChanged();
@@ -151,6 +153,35 @@ export function pullBookingDrafts({ force = false } = {}) {
     }
   })();
   return pullInFlight;
+}
+
+/**
+ * Full snapshot of a draft, fetched from the server when this device only keeps its preview.
+ * @returns {Promise<object|null>} null when the draft is gone or the server cannot be reached
+ */
+export async function loadFullBookingDraft(id) {
+  const row = readDraftList().find((d) => d.id === id);
+  if (row?.snapshot && !row.partial) return row.snapshot;
+  if (!canSync()) return null;
+  try {
+    const res = await draftsApi.get(id);
+    const snapshot = res?.data?.data?.snapshot;
+    if (!snapshot || typeof snapshot !== 'object') return null;
+    const current = readDraftList();
+    const idx = current.findIndex((d) => d.id === id);
+    if (idx >= 0 && current[idx].partial) {
+      current[idx] = {
+        ...current[idx],
+        snapshot,
+        partial: false,
+        syncedAt: toMs(res.data.updated_at) || current[idx].syncedAt,
+      };
+      writeDraftList(current);
+    }
+    return snapshot;
+  } catch {
+    return null;
+  }
 }
 
 /**

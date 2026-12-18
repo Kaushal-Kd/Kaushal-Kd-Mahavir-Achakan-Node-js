@@ -1,3 +1,5 @@
+import { bookingDraftPreviewSnapshot } from '@wrs/shared';
+
 const LIST_KEY = 'wrs.booking_drafts_v1';
 const ACTIVE_KEY = 'wrs.booking_active_draft_id';
 export const SNAPSHOT_VERSION = 1;
@@ -130,21 +132,21 @@ export function writeDraftList(list) {
     return true;
   } catch (err) {
     if (!isQuotaError(err)) return false;
-    const compacted = pruneDraftList(rows).map((row) => ({
-      ...row,
-      snapshot: compactBookingDraftSnapshot(row.snapshot) || { v: SNAPSHOT_VERSION, lines: [] },
-    }));
+    // Saved drafts are on the server; keep only their preview here and never drop a row.
+    const activeId = getActiveDraftId();
+    const compacted = rows.map((row) => {
+      if (!row?.snapshot || row.partial) return row;
+      if (!row.dirty && row.syncedAt && row.id !== activeId) {
+        const preview = bookingDraftPreviewSnapshot(row.snapshot);
+        if (preview) return { ...row, snapshot: preview, partial: true };
+      }
+      return { ...row, snapshot: compactBookingDraftSnapshot(row.snapshot) || row.snapshot };
+    });
     try {
       persist(compacted);
       return true;
     } catch {
-      const halved = compacted.slice(0, Math.max(1, Math.ceil(compacted.length / 2)));
-      try {
-        persist(halved);
-        return true;
-      } catch {
-        return false;
-      }
+      return false;
     }
   }
 }
@@ -247,13 +249,14 @@ export function upsertBookingDraft({ id, title, snapshot }) {
     snapshot: compactSnap,
     shopId: currentDraftShopId() || (idx >= 0 ? list[idx].shopId : null) || null,
     dirty: true,
+    partial: false,
   };
   if (idx >= 0) {
     list[idx] = { ...list[idx], ...row };
   } else {
     list.unshift(row);
   }
-  const ok = writeDraftList(pruneDraftList(list));
+  const ok = writeDraftList(list);
   if (!ok) return null;
   const keptIds = new Set(list.map((d) => d.id));
   for (const d of before) {
