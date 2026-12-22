@@ -22,4 +22,7 @@ export const accessoriesApi = {
   updateCodeFormat: (payload) => api.put('/accessories/code-format', payload).then(unwrap),
   nextCode: (params) => api.get('/accessories/next-code', { params }).then(unwrap),
   lastCode: (params) => api.get('/accessories/last-code', { params }).then(unwrap),
+  favorites: () => api.get('/accessories/favorites').then(unwrap),
+  setFavorite: (id, favorite) =>
+    api.put(`/accessories/${id}/favorite`, { favorite }).then(unwrap),
 };

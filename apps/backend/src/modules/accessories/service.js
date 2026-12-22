@@ -872,3 +872,25 @@ async function getBookingAccessorySettings(shopId) {
     default_selected: parsed.default_selected !== false,
   };
 }
+
+/** Accessory ids starred by the shop (primary-key lookup, no joins). */
+export async function listAccessoryFavoriteIds(shopId) {
+  const rows = await knex('accessory_favorites').where({ shop_id: shopId }).select('accessory_id');
+  return rows.map((r) => r.accessory_id);
+}
+
+export async function setAccessoryFavorite(shopId, accessoryId, favorite, userId = null) {
+  if (!favorite) {
+    await knex('accessory_favorites').where({ shop_id: shopId, accessory_id: accessoryId }).del();
+    return { accessory_id: accessoryId, favorite: false };
+  }
+  const exists = await knex('accessories')
+    .where({ id: accessoryId, shop_id: shopId })
+    .first('id');
+  if (!exists) throw notFound('Accessory not found');
+  await knex('accessory_favorites')
+    .insert({ shop_id: shopId, accessory_id: accessoryId, created_by: userId || null })
+    .onConflict(['shop_id', 'accessory_id'])
+    .ignore();
+  return { accessory_id: accessoryId, favorite: true };
+}

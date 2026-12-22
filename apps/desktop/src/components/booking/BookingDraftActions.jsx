@@ -16,6 +16,7 @@ import {
   setActiveDraftId,
 } from '../../lib/bookingDraftStorage.js';
 import { BOOKING_DRAFTS_CHANGED_EVENT, pullBookingDrafts } from '../../lib/bookingDraftSync.js';
+import { clearCustomOrderBookingHandoff } from '../../lib/customOrderBookingHandoff.js';
 import { toast } from '../../stores/uiStore.js';
 
 function formatDraftSavedTime(updatedAt) {
@@ -137,11 +138,14 @@ const BookingDraftActions = ({
         setDraftListTick((t) => t + 1);
         return;
       }
+      // A pending Quick Bill or custom-order handoff in this tab would otherwise load its own
+      // customer on Create Booking instead of the draft that was clicked.
       try {
         sessionStorage.removeItem('wrs.quickBillDraft');
       } catch {
         /* ignore */
       }
+      clearCustomOrderBookingHandoff();
       setActiveDraftId(row.id);
       setDraftsModalOpen(false);
       setDraftListTick((t) => t + 1);

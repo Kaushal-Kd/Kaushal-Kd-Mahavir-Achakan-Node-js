@@ -4,6 +4,7 @@ import { forwardRef } from 'react';
 
 import { blockNegativeNumberKeys, nonNegativeChange } from '../../lib/numberInput.js';
 import DatePicker from './DatePicker.jsx';
+import DateTimeInput from './DateTimeInput.jsx';
 
 const Input = forwardRef(function Input(
   {
@@ -53,6 +54,25 @@ const Input = forwardRef(function Input(
       }
     : onBlur;
 
+  if (type === 'datetime-local') {
+    return (
+      <DateTimeInput
+        id={inputId}
+        label={label}
+        hint={hint}
+        error={error}
+        className={className}
+        required={required}
+        disabled={rest.disabled}
+        value={rest.value}
+        min={min}
+        max={max}
+        panelAlign={panelAlign}
+        onChange={onChange}
+        onBlur={onBlur}
+      />
+    );
+  }
   if (type === 'date') {
     const { type: _type, ...dateProps } = rest;
     return (

@@ -8,6 +8,8 @@ import {
   enrichSlipOrderForTokens,
 } from './deliverySlipFormat.js';
 
+import { isProductLineTokenPrinted } from './bookingTokenPrintStatus.js';
+
 export {
   bookingTokenPrintIconClassName,
   hasTokenPrintStamp,
@@ -48,10 +50,10 @@ async function getTokenLayout() {
   };
 }
 
-async function markTokenPrinted(orderId, kind) {
+async function markTokenPrinted(orderId, kind, itemIds) {
   if (!orderId) return;
   try {
-    await ordersApi.markTokenPrinted(orderId, { kind });
+    await ordersApi.markTokenPrinted(orderId, itemIds ? { kind, item_ids: itemIds } : { kind });
   } catch {
     // Print already opened; list color may lag until the next refresh.
   }
@@ -71,6 +73,9 @@ export function getBookingTokenAvailability(order) {
 
 export function getBookingProductTokenOptions(order) {
   const { productTargets } = resolveTokenTargets(order);
+  const printedById = new Map(
+    (order?.items || []).map((row) => [String(row.id), isProductLineTokenPrinted(order, row)])
+  );
   return productTargets.map((target) => {
     const item = target.items[0] || {};
     const code = String(item.code_snapshot || '').trim();
@@ -78,6 +83,7 @@ export function getBookingProductTokenOptions(order) {
     return {
       id: item.id,
       label: [code, name].filter(Boolean).join(' — ') || 'Unnamed product',
+      printed: printedById.get(String(item.id)) === true,
     };
   });
 }
@@ -97,7 +103,11 @@ export async function printBookingProductTokens(order, selectedItemIds = null) {
   }
   const { printDeliverySlipPdf } = await import('../utils/deliverySlipPdf.js');
   await printDeliverySlipPdf(productTargets, 'Booking — Product tokens', await getTokenLayout());
-  await markTokenPrinted(order?.id, 'product');
+  const printedIds = productTargets
+    .flatMap((target) => target.items || [])
+    .map((item) => String(item?.id || ''))
+    .filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  await markTokenPrinted(order?.id, 'product', [...new Set(printedIds)]);
   toast.success('Opening product tokens…');
   return true;
 }

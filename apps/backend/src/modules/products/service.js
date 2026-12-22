@@ -12,6 +12,7 @@ import {
   normalizeProductName,
   naturalSortKey,
   parseProductCode,
+  productCodeDigitsKey,
   productCodeNumberFromStored,
   resolveFullProductCode,
   todayIndiaISODate,
@@ -372,7 +373,10 @@ export async function createProduct(shopId, data) {
 
 export async function updateProduct(shopId, id, data) {
   const existing = await getProduct(shopId, id);
-  await assertProductCodeNumberAvailable(shopId, { ...existing, ...data }, id);
+  const codeChanged =
+    (data.code !== undefined && normalizeProductCode(data.code) !== normalizeProductCode(existing.code)) ||
+    (data.size !== undefined && String(data.size ?? '').trim() !== String(existing.size ?? '').trim());
+  if (codeChanged) await assertProductCodeNumberAvailable(shopId, { ...existing, ...data }, id);
   const payload = toDBRow({ ...data, id, shop_id: shopId });
   delete payload.id;
   if (payload.code !== undefined) payload.natural_code_sort_key = naturalSortKey(payload.code);
@@ -1032,7 +1036,40 @@ async function findProductCodeNumberConflict(
   return null;
 }
 
+function productCodeSizeKey(code, size) {
+  const full = resolveFullProductCode(code, size);
+  const m = full.match(/\[([^\]]*)\]$/);
+  return String(m ? m[1] : size ?? '')
+    .trim()
+    .toUpperCase();
+}
+
+/**
+ * Same code ignoring leading zeros and separators (S-48 = S-0048) and same size, anywhere in
+ * the shop. Catches codes typed with a prefix the category's code format does not use.
+ */
+async function assertNoEquivalentProductCode(shopId, data, excludeProductId = null) {
+  const key = productCodeDigitsKey(data.code);
+  if (!key || !/\d/.test(key)) return;
+  const size = productCodeSizeKey(data.code, data.size);
+  const letters = key.match(/^[A-Z]*/)[0];
+  let qb = knex('products').where({ shop_id: shopId });
+  if (letters) qb = qb.andWhere('code', 'like', `${letters[0]}%`);
+  if (excludeProductId) qb = qb.whereNot({ id: excludeProductId });
+  const rows = await qb.select('id', 'code', 'size');
+  const clash = rows.find(
+    (row) =>
+      productCodeDigitsKey(row.code) === key && productCodeSizeKey(row.code, row.size) === size
+  );
+  if (clash) {
+    throw badRequest(
+      `Product code ${normalizeProductCode(resolveFullProductCode(data.code, data.size))} matches existing ${normalizeProductCode(clash.code)} (same number and size).`
+    );
+  }
+}
+
 async function assertProductCodeNumberAvailable(shopId, data, excludeProductId = null) {
+  await assertNoEquivalentProductCode(shopId, data, excludeProductId);
   const fmt = await getProductCodeFormat(shopId);
   const categoryId = data.category_id || null;
   const prefix = resolveProductCodePrefix(fmt, categoryId);

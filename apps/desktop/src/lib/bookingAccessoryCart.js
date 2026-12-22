@@ -431,14 +431,13 @@ export function getSelectedAccessories(line) {
 }
 
 /**
- * Product has at least one selected accessory and every selected accessory is type sell.
+ * Product line that is sold rather than rented. Follows the product line's own type only:
+ * adding rent or sell accessories never moves the product between Rent and Sale.
  * @param {object} line
  */
 export function productLineIsSaleOnly(line) {
   if (line?.line_kind === 'standalone_accessory') return false;
-  const selected = getSelectedAccessories(line);
-  if (selected.length === 0) return false;
-  return selected.every((a) => isSellLine(a));
+  return isSellLine(line);
 }
 
 /** Booking table section bucket for a line (rent/sale × product/standalone). */
@@ -903,14 +902,11 @@ function indexAccessoriesByItem(accessories) {
 }
 
 /**
- * Persisted order item: all linked accessories are sell (checklist / process order).
+ * Persisted order item that is sold, by its own type (its accessories never change this).
  * @param {object} item
- * @param {Map<string, object[]>} accessoriesByItem
  */
-export function orderItemIsSaleOnly(item, accessoriesByItem) {
-  const linked = accessoriesByItem.get(String(item.id)) || [];
-  if (linked.length === 0) return false;
-  return linked.every((a) => isSellLine(a));
+export function orderItemIsSaleOnly(item) {
+  return isSellLine(item);
 }
 
 /**
@@ -926,9 +922,7 @@ export function partitionOrderForBill(order) {
   const saleItems = [];
 
   for (const item of items) {
-    const linked = accessoriesByItem.get(String(item.id)) || [];
-    const allAccessoriesSell = linked.length > 0 && linked.every((a) => isSellLine(a));
-    if (isSellLine(item) || allAccessoriesSell) {
+    if (isSellLine(item)) {
       saleItemIds.add(String(item.id));
       saleItems.push(item);
     } else {

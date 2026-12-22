@@ -184,6 +184,12 @@ export const SENSITIVE_PERMISSION_TARGETS = Object.freeze([
     key: 'sensitive.purchase_price',
     label: 'Purchase / cost price of products & accessories',
   },
+  {
+    key: 'sensitive.finance_totals',
+    label:
+      'Finance Report totals: Daily Cashbook group summary & day totals, Income/Expense totals, Pending Bills totals, GST totals',
+    defaultAllowed: false,
+  },
 ]);
 
 export const SENSITIVE_PERMISSION_KEYS = Object.freeze(
@@ -194,6 +200,18 @@ export const SENSITIVE_PERMISSION_KEYS = Object.freeze(
 export function isSensitivePermissionKey(key) {
   return SENSITIVE_PERMISSION_KEYS.includes(key);
 }
+
+/**
+ * Value of a sensitive key a shop admin never ticked or unticked. Most are allowed so older
+ * saved permissions keep working; finance totals stay hidden until explicitly granted.
+ * @param {string} key
+ */
+export function sensitivePermissionDefault(key) {
+  const target = SENSITIVE_PERMISSION_TARGETS.find((t) => t.key === key);
+  return target ? target.defaultAllowed !== false : true;
+}
+
+export const FINANCE_TOTALS_PERMISSION_KEY = 'sensitive.finance_totals';
 
 export const ALL_PERMISSION_MODULES = Object.freeze([
   ...ALL_MODULES,
@@ -455,7 +473,9 @@ export function hasPermission(user, moduleName, action) {
   if (isSensitivePermissionKey(moduleName)) {
     // Never configured → allowed (keeps behaviour of permissions saved before this key existed).
     const sensitive = perms[moduleName];
-    if (!sensitive || typeof sensitive !== 'object' || !(action in sensitive)) return true;
+    if (!sensitive || typeof sensitive !== 'object' || !(action in sensitive)) {
+      return sensitivePermissionDefault(moduleName);
+    }
     return sensitive[action] === true;
   }
   if (moduleName === INCOME_EXPENSE_REPORT_KEY) {
@@ -486,10 +506,11 @@ export function incomeExpenseReportSides(user, action = ACTIONS.VIEW) {
 }
 
 /**
- * Report totals (income/expense/profit, day totals, pending totals, GST
- * totals) are for shop admins only; other roles still see the rows.
- * @param {{ role?: string } | null | undefined} user
+ * Report totals (income/expense/profit, day totals, pending totals, GST totals): always for
+ * shop admins; other roles only when a shop admin ticks "Finance Report totals" for them.
+ * Rows stay visible either way.
+ * @param {{ role?: string, permissions?: object|string } | null | undefined} user
  */
 export function canSeeFinanceTotals(user) {
-  return user?.role === 'super_admin' || user?.role === 'shop_admin';
+  return hasPermission(user, FINANCE_TOTALS_PERMISSION_KEY, ACTIONS.VIEW);
 }

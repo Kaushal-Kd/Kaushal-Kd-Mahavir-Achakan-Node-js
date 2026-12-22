@@ -1527,12 +1527,14 @@ const TOKEN_PRINT_COLUMNS = {
 };
 
 /**
- * Stamp first successful token print for products or pack-with-rent accessories.
+ * Stamp successful token prints. Product tokens are stamped per line; the booking counts as
+ * product-printed only once every product line has been printed.
  * @param {string} shopId
  * @param {string} orderId
  * @param {'product'|'accessory'} kind
+ * @param {string[]} [itemIds] product lines printed (omitted = all)
  */
-export async function markOrderTokenPrinted(shopId, orderId, kind) {
+export async function markOrderTokenPrinted(shopId, orderId, kind, itemIds) {
   const column = TOKEN_PRINT_COLUMNS[kind];
   if (!column) throw badRequest('Invalid token print kind');
 
@@ -1542,19 +1544,31 @@ export async function markOrderTokenPrinted(shopId, orderId, kind) {
     .first();
   if (!row) throw notFound('Order not found');
 
-  if (row[column]) {
-    return {
-      product_token_printed_at: row.product_token_printed_at,
-      accessory_token_printed_at: row.accessory_token_printed_at,
-      already_printed: true,
-    };
+  let newlyStamped = false;
+  let markOrder = !row[column];
+  if (kind === 'product') {
+    const itemQuery = knex('order_items').where({ order_id: orderId }).whereNull('token_printed_at');
+    if (Array.isArray(itemIds)) itemQuery.whereIn('id', itemIds.length ? itemIds : ['']);
+    const stamped = await itemQuery.update({ token_printed_at: knex.fn.now() });
+    newlyStamped = stamped > 0;
+    if (markOrder) {
+      const remaining = await knex('order_items')
+        .where({ order_id: orderId })
+        .whereNull('token_printed_at')
+        .count({ n: '*' })
+        .first();
+      markOrder = Number(remaining?.n || 0) === 0;
+    }
   }
 
-  const now = knex.fn.now();
-  await knex('orders').where({ id: orderId, shop_id: shopId }).update({
-    [column]: now,
-    updated_at: now,
-  });
+  if (markOrder) {
+    const now = knex.fn.now();
+    await knex('orders').where({ id: orderId, shop_id: shopId }).update({
+      [column]: now,
+      updated_at: now,
+    });
+    newlyStamped = true;
+  }
 
   const updated = await knex('orders')
     .where({ id: orderId, shop_id: shopId })
@@ -1564,7 +1578,7 @@ export async function markOrderTokenPrinted(shopId, orderId, kind) {
   return {
     product_token_printed_at: updated?.product_token_printed_at ?? null,
     accessory_token_printed_at: updated?.accessory_token_printed_at ?? null,
-    already_printed: false,
+    already_printed: !newlyStamped,
   };
 }
 
@@ -3509,7 +3523,7 @@ export async function cancelOrder(shopId, orderId, userId, body = {}) {
 
     if (refundAmt + creditAmt > advanceNet) {
       throw badRequest(
-        `Refund and credit note total cannot exceed advance net paid (${advanceNet})`
+        `Refund and credit note total cannot exceed the amount paid on the bill (${advanceNet})`
       );
     }
     if (securityRefundAmt > securityHeld) {

@@ -56,7 +56,16 @@ const ProductTokenSelectionModal = ({ isOpen, order, onClose, onConfirm, loading
               onChange={() => toggle(option.id)}
               className="h-4 w-4 rounded border-gray-300 accent-brand"
             />
-            <span className="min-w-0 break-words">{option.label}</span>
+            <span className="min-w-0 flex-1 break-words">{option.label}</span>
+            {option.printed ? (
+              <span className="shrink-0 rounded border border-green-200 bg-green-50 px-1.5 py-0.5 text-[10px] font-semibold text-green-700">
+                Printed
+              </span>
+            ) : (
+              <span className="shrink-0 rounded border border-red-200 bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold text-red-600">
+                Not printed
+              </span>
+            )}
           </label>
         ))}
       </div>

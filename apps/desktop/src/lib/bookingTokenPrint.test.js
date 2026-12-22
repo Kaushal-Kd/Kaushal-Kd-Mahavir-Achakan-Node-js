@@ -78,3 +78,12 @@ test('local stamp keeps the first printed time', () => {
   const again = stampTokenPrintedLocally(first, 'product');
   assert.equal(again.product_token_printed_at, first.product_token_printed_at);
 });
+
+test('product line printed state uses its own stamp, else the older booking stamp', async () => {
+  const { isProductLineTokenPrinted } = await import('./bookingTokenPrintStatus.js');
+  const order = { product_token_printed_at: '2026-12-10T10:00:00.000Z' };
+  assert.equal(isProductLineTokenPrinted({}, { token_printed_at: '2026-12-11T10:00:00Z' }), true);
+  assert.equal(isProductLineTokenPrinted({}, { created_at: '2026-12-01T10:00:00Z' }), false);
+  assert.equal(isProductLineTokenPrinted(order, { created_at: '2026-12-01T10:00:00Z' }), true);
+  assert.equal(isProductLineTokenPrinted(order, { created_at: '2026-12-12T10:00:00Z' }), false);
+});

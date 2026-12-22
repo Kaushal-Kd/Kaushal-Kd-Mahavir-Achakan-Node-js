@@ -464,11 +464,16 @@ export default async function orderRoutes(fastify) {
 
   fastify.post('/:id/token-print', async (request) => {
     const body = validate(orderMarkTokenPrintBodySchema, request.body || {});
-    const data = await markOrderTokenPrinted(request.shopId, request.params.id, body.kind);
+    const data = await markOrderTokenPrinted(
+      request.shopId,
+      request.params.id,
+      body.kind,
+      body.item_ids
+    );
     if (!data.already_printed) {
       await request.audit('orders', 'TOKEN_PRINT', {
         id: request.params.id,
-        new: { kind: body.kind },
+        new: { kind: body.kind, item_ids: body.item_ids },
       });
     }
     return { ok: true, data };

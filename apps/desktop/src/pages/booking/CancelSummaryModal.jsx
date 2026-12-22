@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import { useEffect, useMemo, useState } from 'react';
 
 import Button from '../../components/ui/Button.jsx';
+import DateTimeInput from '../../components/ui/DateTimeInput.jsx';
 import AccountSelectWithQr from '../../components/accounts/AccountSelectWithQr.jsx';
 import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import Modal from '../../components/ui/Modal.jsx';
@@ -97,7 +98,15 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
     [depositCollected, depositRefunded]
   );
 
-  const advanceCollected = useMemo(() => sumByCategory(payments, 'advance'), [payments]);
+  // Cancel returns everything received on the bill, not only the booking-time advance.
+  const advanceCollected = useMemo(
+    () =>
+      ['advance', 'partial', 'final', 'credit_note_apply'].reduce(
+        (sum, category) => sum + sumByCategory(payments, category),
+        0
+      ),
+    [payments]
+  );
   const advanceRefunded = useMemo(() => sumByCategory(payments, 'refund'), [payments]);
   const creditNoteIssued = useMemo(() => sumByCategory(payments, 'credit_note_issue'), [payments]);
   const advanceNetPaid = useMemo(
@@ -235,7 +244,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
       <ul className="list-none space-y-1.5 tabular-nums">
         {advanceNetPaid > 0 ? (
           <li>
-            <span className="text-gray-600">Advance on bill:</span>{' '}
+            <span className="text-gray-600">Paid on bill:</span>{' '}
             <span className="font-medium">{formatCurrency(advanceNetPaid)}</span>
           </li>
         ) : null}
@@ -409,9 +418,8 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
               <label htmlFor="cancel-canceled-at" className="block text-[10px] font-medium text-gray-600 mb-1">
                 Cancel date &amp; time
               </label>
-              <input
+              <DateTimeInput
                 id="cancel-canceled-at"
-                type="datetime-local"
                 required
                 max={nowDatetimeLocal()}
                 value={canceledAtLocal}
@@ -419,14 +427,13 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
                   setCanceledAtLocal(e.target.value);
                   setCanceledAtEdited(true);
                 }}
-                className="input w-full h-9 py-1 px-2 text-[11px]"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div className="min-w-0">
-              <label htmlFor="cancel-advance" className="block text-[10px] font-medium text-gray-600 mb-1">Advance</label>
+              <label htmlFor="cancel-advance" className="block text-[10px] font-medium text-gray-600 mb-1">Paid on bill</label>
               <input
                 id="cancel-advance"
                 readOnly

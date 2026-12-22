@@ -1,4 +1,11 @@
-import { catalogDeleteSchema, createAccessorySchema, updateAccessorySchema } from '@wrs/shared';
+import {
+  ACTIONS,
+  MODULES,
+  catalogDeleteSchema,
+  createAccessorySchema,
+  updateAccessorySchema,
+} from '@wrs/shared';
+import { z } from 'zod';
 
 import { validate } from '../../utils/validate.js';
 import {
@@ -22,7 +29,12 @@ import {
   updateAccessoryCodeFormat,
   generateNextAccessoryCode,
   getLastAccessoryCodeForCategory,
+  listAccessoryFavoriteIds,
+  setAccessoryFavorite,
 } from './service.js';
+
+const favoriteParamsSchema = z.object({ id: z.string().uuid() });
+const favoriteBodySchema = z.object({ favorite: z.boolean() });
 
 export default async function accessoryRoutes(fastify) {
   fastify.addHook('onRequest', fastify.authenticate);
@@ -127,6 +139,22 @@ export default async function accessoryRoutes(fastify) {
     const data = await getLastAccessoryCodeForCategory(request.shopId, categoryId);
     return { ok: true, data };
   });
+
+  fastify.get('/favorites', async (request) => {
+    const data = await listAccessoryFavoriteIds(request.shopId);
+    return { ok: true, data };
+  });
+
+  fastify.put(
+    '/:id/favorite',
+    { preHandler: fastify.requirePermission(MODULES.BOOKING, ACTIONS.CREATE) },
+    async (request) => {
+      const { id } = validate(favoriteParamsSchema, request.params);
+      const { favorite } = validate(favoriteBodySchema, request.body || {});
+      const data = await setAccessoryFavorite(request.shopId, id, favorite, request.authUser?.id);
+      return { ok: true, data };
+    }
+  );
 
   fastify.get('/:id/out-orders', async (request) => {
     const data = await listAccessoryOutOrders(request.shopId, request.params.id);

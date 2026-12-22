@@ -6,6 +6,7 @@ import {
   MODULES,
   SENSITIVE_PERMISSION_TARGETS,
   isSensitivePermissionKey,
+  sensitivePermissionDefault,
   permissionScreenGroups,
 } from '@wrs/shared';
 import { ChevronDown, ChevronRight, ShieldAlert } from 'lucide-react';
@@ -44,11 +45,11 @@ export const titleizePermission = (s) =>
     .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
     .join(' ');
 
-/** Effective value: sensitive keys count as allowed until explicitly turned off. */
+/** Effective value: unset sensitive keys use their default (most allowed, finance totals off). */
 function cellValue(grid, m, a) {
   const legacy = MENU_PERMISSION_BY_KEY[m]?.legacy;
   const row = grid?.[m] || (legacy ? grid?.[legacy] : null);
-  if (isSensitivePermissionKey(m) && (!row || !(a in row))) return true;
+  if (isSensitivePermissionKey(m) && (!row || !(a in row))) return sensitivePermissionDefault(m);
   return !!row?.[a];
 }
 

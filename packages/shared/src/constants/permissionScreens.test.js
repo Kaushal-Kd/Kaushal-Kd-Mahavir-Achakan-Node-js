@@ -81,3 +81,15 @@ test('only shop admins see finance report totals', () => {
   }
   assert.equal(canSeeFinanceTotals(null), false);
 });
+
+test('managers see finance totals only when the permission is ticked', () => {
+  const manager = (perms) => ({ role: 'manager', permissions: perms });
+  assert.equal(canSeeFinanceTotals(manager({})), false);
+  assert.equal(canSeeFinanceTotals(manager({ booking: { view: true } })), false);
+  assert.equal(canSeeFinanceTotals(manager({ 'sensitive.finance_totals': { view: true } })), true);
+  assert.equal(
+    canSeeFinanceTotals(manager(JSON.stringify({ 'sensitive.finance_totals': { view: false } }))),
+    false
+  );
+  assert.equal(hasPermission(manager({}), 'sensitive.dashboard_earning', ACTIONS.VIEW), true);
+});

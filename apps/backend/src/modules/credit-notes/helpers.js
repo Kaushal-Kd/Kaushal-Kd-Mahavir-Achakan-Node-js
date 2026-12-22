@@ -65,8 +65,16 @@ export async function sumPaymentsByCategory(trx, orderId, category) {
   return round2(Number(row?.total || 0));
 }
 
+/** Every payment received on the bill (advance at booking plus later part/final payments). */
+export const BILL_RECEIPT_CATEGORIES = ['advance', 'partial', 'final', 'credit_note_apply'];
+
 export async function getAdvanceNetPaid(trx, orderId) {
-  const advance = await sumPaymentsByCategory(trx, orderId, 'advance');
+  const row = await trx('payments')
+    .where({ order_id: orderId, is_deleted: false })
+    .whereIn('category', BILL_RECEIPT_CATEGORIES)
+    .sum({ total: 'amount' })
+    .first();
+  const advance = round2(Number(row?.total || 0));
   const refunded = await sumPaymentsByCategory(trx, orderId, 'refund');
   const creditIssued = await sumPaymentsByCategory(trx, orderId, 'credit_note_issue');
   return round2(Math.max(0, advance - refunded - creditIssued));

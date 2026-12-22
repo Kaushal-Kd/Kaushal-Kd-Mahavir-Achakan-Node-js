@@ -134,6 +134,8 @@ export const orderSchema = z.object({
 /** POST /orders/:id/token-print — stamp first successful product or accessory token print. */
 export const orderMarkTokenPrintBodySchema = z.object({
   kind: z.enum(['product', 'accessory']),
+  /** Product lines whose tokens were printed; omitted = every product line. */
+  item_ids: z.array(z.string().uuid()).max(500).optional(),
 });
 
 const handoverInstantSchema = z

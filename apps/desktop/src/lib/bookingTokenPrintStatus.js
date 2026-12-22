@@ -64,3 +64,17 @@ export function stampTokenPrintedLocally(order, kind) {
   if (hasTokenPrintStamp(order[field])) return order;
   return { ...order, [field]: new Date().toISOString() };
 }
+
+/**
+ * A product line's token was printed: its own stamp, or (bookings printed before per-line
+ * stamps existed) the booking-level stamp when the line already existed at that time.
+ * @param {object} order
+ * @param {object} item
+ */
+export function isProductLineTokenPrinted(order, item) {
+  if (hasTokenPrintStamp(item?.token_printed_at)) return true;
+  if (!hasTokenPrintStamp(order?.product_token_printed_at)) return false;
+  const orderStamp = new Date(order.product_token_printed_at).getTime();
+  const created = new Date(item?.created_at || 0).getTime();
+  return Number.isFinite(orderStamp) && Number.isFinite(created) && created <= orderStamp;
+}

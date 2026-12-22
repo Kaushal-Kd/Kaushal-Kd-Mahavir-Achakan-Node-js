@@ -69,6 +69,9 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import Select from '../../components/ui/Select.jsx';
 import BookingAuditBadge from '../../components/booking/BookingAuditBadge.jsx';
 import BookingDraftActions from '../../components/booking/BookingDraftActions.jsx';
+import AccessoryFavoriteStar from '../../components/booking/AccessoryFavoriteStar.jsx';
+import { useAccessoryFavorites } from '../../hooks/api/useAccessoryFavorites.js';
+import { accessoryFavoriteKey, sortFavoritesFirst } from '../../lib/accessoryFavorites.js';
 import BookingLogsModal from '../../components/booking/BookingLogsModal.jsx';
 import SettlementModal from './SettlementModal.jsx';
 import ProductRentalHistoryModal from '../../components/booking/ProductRentalHistoryModal.jsx';
@@ -432,7 +435,23 @@ const CreateOrder = ({ mode, orderId }) => {
   const [visualProductIds, setVisualProductIds] = useState([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyProductSnapshot, setHistoryProductSnapshot] = useState(null);
+  const openCreateOrderProductHistory = useCallback((product) => {
+    if (!product?.id) return;
+    setHistoryProductSnapshot({
+      id: product.id,
+      code: product.code,
+      name: product.name,
+      qty: product.qty,
+      color: product.color,
+      size: product.size,
+      status: product.status,
+      total_qty: product.qty ?? product.total_qty,
+    });
+    setHistoryOpen(true);
+  }, []);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  // Last product the user tried that is not free for these dates, so its history can be opened.
+  const [unavailablePickedProduct, setUnavailablePickedProduct] = useState(null);
   const [lineQty, setLineQty] = useState(1);
   const [lines, setLinesRaw] = useState([]);
   const setLines = useCallback(
@@ -582,6 +601,7 @@ const CreateOrder = ({ mode, orderId }) => {
     setProductQuery('');
     setVisualProductIds([]);
     setSelectedProduct(null);
+    setUnavailablePickedProduct(null);
     setProductOpen(false);
     setLineQty(1);
     window.requestAnimationFrame(() => {
@@ -832,6 +852,8 @@ const CreateOrder = ({ mode, orderId }) => {
       visualProductIds.length === 0,
     keepPreviousData: true,
   });
+  const { favoriteIds: accessoryFavoriteIds, toggleFavorite: toggleAccessoryFavorite } =
+    useAccessoryFavorites();
   const accessorySearchQuery = useQuery({
     queryKey: [
       'accessory-search-booking',
@@ -870,10 +892,10 @@ const CreateOrder = ({ mode, orderId }) => {
   // Scan results keep the "most similar first" order from the visual search.
   const accessoryPickerRows = useMemo(() => {
     const rows = accessorySearchQuery.data?.data || [];
-    if (!accessoryScanIds.length) return rows;
+    if (!accessoryScanIds.length) return sortFavoritesFirst(rows, accessoryFavoriteIds);
     const rank = new Map(accessoryScanIds.map((id, i) => [id, i]));
     return [...rows].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
-  }, [accessorySearchQuery.data, accessoryScanIds]);
+  }, [accessorySearchQuery.data, accessoryScanIds, accessoryFavoriteIds]);
 
   useEffect(() => {
     setAccessoryScan(null);
@@ -1261,7 +1283,9 @@ const CreateOrder = ({ mode, orderId }) => {
       const result = reorderBookingLines(prev, dragId, dropId);
       if (!result.ok) {
         if (result.reason === 'section_mismatch') {
-          toast.info('Reorder within the same section only (rent or sale).');
+          toast.info(
+            'Products stay above separate accessories, and rent stays above sale. Drag a line only among lines of the same kind.'
+          );
         }
         return prev;
       }
@@ -1892,11 +1916,20 @@ const CreateOrder = ({ mode, orderId }) => {
         );
         return;
       }
+      quickBillHandoffAppliedRef.current = false;
+      customOrderHandoffAppliedRef.current = false;
+      customOrderHandoffIdRef.current = null;
+      try {
+        sessionStorage.removeItem('wrs.quickBillDraft');
+      } catch {
+        /* ignore */
+      }
+      clearCustomOrderBookingHandoff();
       bookingDraftIdRef.current = row.id;
       setBookingDraftId(row.id);
       persistActiveDraftStorageKey(row.id);
       applyBookingDraftSnapshot(snapshot);
-      if (fromList.updatedAt) setLastDraftSavedAt(Number(fromList.updatedAt) || Date.now());
+      if (fromList?.updatedAt) setLastDraftSavedAt(Number(fromList.updatedAt) || Date.now());
       setDraftSaveStatus('saved');
       window.setTimeout(() => {
         skipDraftPersistRef.current = false;
@@ -2485,7 +2518,10 @@ const CreateOrder = ({ mode, orderId }) => {
         return;
       }
       if (!isProductBookableForSelection(product, lineQty)) {
-        toast.warning('Product not available for selected delivery/return dates.');
+        toast.warning(
+          'Product not available for selected delivery/return dates. Use the history icon to see its bookings.'
+        );
+        setUnavailablePickedProduct(product);
         return;
       }
 
@@ -3995,6 +4031,7 @@ const CreateOrder = ({ mode, orderId }) => {
 
   useLayoutEffect(() => {
     if (isEditMode) return;
+    if (location.state?.resumeDraftId) return;
     let parsed;
     try {
       const raw = sessionStorage.getItem('wrs.quickBillDraft');
@@ -4085,6 +4122,10 @@ const CreateOrder = ({ mode, orderId }) => {
 
   useLayoutEffect(() => {
     if (isEditMode) return;
+    if (location.state?.resumeDraftId) {
+      clearCustomOrderBookingHandoff();
+      return;
+    }
     const handoff = readCustomOrderBookingHandoff();
     if (!handoff?.custom_order_id) return;
 
@@ -4324,10 +4365,11 @@ const CreateOrder = ({ mode, orderId }) => {
     if (draftHydrateDoneRef.current) return;
 
     if (
-      quickBillHandoffAppliedRef.current ||
-      customOrderHandoffAppliedRef.current ||
-      location.state?.fromCustomOrder ||
-      isCustomOrderBookingHandoffActive()
+      !location.state?.resumeDraftId &&
+      (quickBillHandoffAppliedRef.current ||
+        customOrderHandoffAppliedRef.current ||
+        location.state?.fromCustomOrder ||
+        isCustomOrderBookingHandoffActive())
     ) {
       draftHydrateDoneRef.current = true;
       if (!quickBillHandoffAppliedRef.current) {
@@ -4368,7 +4410,7 @@ const CreateOrder = ({ mode, orderId }) => {
       return;
     }
     void loadFullBookingDraft(resumeId).then((snapshot) => {
-      if (getActiveDraftId() !== resumeId || bookingDraftIdRef.current) return;
+      if (bookingDraftIdRef.current) return;
       if (snapshot) {
         restore(snapshot);
         return;
@@ -5282,18 +5324,11 @@ const CreateOrder = ({ mode, orderId }) => {
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                disabled={!selectedProduct?.id}
+                disabled={!(selectedProduct || unavailablePickedProduct)?.id}
                 onClick={() => {
-                  if (!selectedProduct?.id) return;
-                  setHistoryProductSnapshot({
-                    id: selectedProduct.id,
-                    code: selectedProduct.code,
-                    name: selectedProduct.name,
-                    qty: selectedProduct.qty,
-                    color: selectedProduct.color,
-                    size: selectedProduct.size,
-                  });
-                  setHistoryOpen(true);
+                  const target = selectedProduct || unavailablePickedProduct;
+                  if (!target?.id) return;
+                  openCreateOrderProductHistory(target);
                 }}
                 className="absolute right-9 bottom-1 p-1 rounded-md text-gray-500 hover:text-brand hover:bg-brand-light/60 disabled:opacity-40 disabled:pointer-events-none"
                 title="Product history"
@@ -5340,10 +5375,14 @@ const CreateOrder = ({ mode, orderId }) => {
                             onClick={() => {
                               if (!isProductBookableForSelection(p, lineQty)) {
                                 toast.warning(
-                                  'Product not available for selected delivery/return dates.'
+                                  'Product not available for selected delivery/return dates. Showing its booking history.'
                                 );
+                                setUnavailablePickedProduct(p);
+                                setProductOpen(false);
+                                openCreateOrderProductHistory(p);
                                 return;
                               }
+                              setUnavailablePickedProduct(null);
                               setSelectedProduct(p);
                               setVisualProductIds([]);
                               setProductQuery(p.code || p.name || '');
@@ -6620,9 +6659,20 @@ const CreateOrder = ({ mode, orderId }) => {
                       ? 'Grand total minus paid toward bill. Updates when you change lines or the advance amount. Security deposit does not reduce this balance.'
                       : 'Grand total minus advance and applied customer credit. Security deposit does not reduce this balance.'
                   }
-                  value={formatCurrency(remainingBalance)}
-                  className={isEditMode ? 'font-medium text-brand' : undefined}
-                />
+                  className={isEditMode ? 'font-medium' : undefined}
+                >
+                  <span
+                    className={
+                      Number(remainingBalance) > 0
+                        ? 'font-semibold text-red-600'
+                        : isEditMode
+                          ? 'text-brand'
+                          : 'text-gray-900'
+                    }
+                  >
+                    {formatCurrency(remainingBalance)}
+                  </span>
+                </Row>
                 {!isEditMode && customerOpenCredit > 0 ? (
                   <div className="md:col-span-2 space-y-2 pt-2 mt-1 border-t-2 border-red-200 bg-red-50 rounded-md p-2.5">
                     <p className="text-base font-bold text-red-700 leading-snug">
@@ -6932,9 +6982,12 @@ const CreateOrder = ({ mode, orderId }) => {
                               style={{ height: (group.items?.length || 0) > 4 ? '18rem' : undefined }}
                               title="Drag the bottom-right corner to resize">
                               {(() => {
-                                const visibleItems = filterRecommendedGroupItems(
-                                  group.items,
-                                  recommendedCategorySearch[group.key]
+                                const visibleItems = sortFavoritesFirst(
+                                  filterRecommendedGroupItems(
+                                    group.items,
+                                    recommendedCategorySearch[group.key]
+                                  ),
+                                  accessoryFavoriteIds
                                 );
                                 if (visibleItems.length === 0) {
                                   return (
@@ -6995,6 +7048,13 @@ const CreateOrder = ({ mode, orderId }) => {
                                           })}
                                         </span>
                                       </span>
+                                      <AccessoryFavoriteStar
+                                        active={accessoryFavoriteIds.has(accessoryFavoriteKey(a))}
+                                        name={a.name_snapshot}
+                                        onToggle={() =>
+                                          void toggleAccessoryFavorite(accessoryFavoriteKey(a))
+                                        }
+                                      />
                                     </label>
                                   );
                                 });
@@ -7206,6 +7266,13 @@ const CreateOrder = ({ mode, orderId }) => {
                             {alreadyAdded ? ' · already on booking' : ''}
                           </div>
                         </div>
+                        <AccessoryFavoriteStar
+                          active={accessoryFavoriteIds.has(accessoryFavoriteKey(a))}
+                          name={a.name}
+                          onToggle={() =>
+                            void toggleAccessoryFavorite(accessoryFavoriteKey(a))
+                          }
+                        />
                       </label>
                     );
                   })

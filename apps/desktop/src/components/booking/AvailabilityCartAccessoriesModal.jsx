@@ -24,6 +24,9 @@ import Button from '../ui/Button.jsx';
 import Modal from '../ui/Modal.jsx';
 import SmartImage from '../ui/SmartImage.jsx';
 import AccessoryScanButton from './AccessoryScanButton.jsx';
+import AccessoryFavoriteStar from './AccessoryFavoriteStar.jsx';
+import { useAccessoryFavorites } from '../../hooks/api/useAccessoryFavorites.js';
+import { accessoryFavoriteKey, sortFavoritesFirst } from '../../lib/accessoryFavorites.js';
 
 /**
  * Accessory picker for availability cart lines (recommended + catalog), aligned with Create Order.
@@ -54,6 +57,8 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
     enabled: isOpen,
   });
 
+  const { favoriteIds: accessoryFavoriteIds, toggleFavorite: toggleAccessoryFavorite } =
+    useAccessoryFavorites();
   const accessorySearchQuery = useQuery({
     queryKey: [
       'accessory-search-availability-cart',
@@ -87,10 +92,10 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
 
   const accessoryPickerRows = useMemo(() => {
     const rows = accessorySearchQuery.data?.data || [];
-    if (!accessoryScanIds.length) return rows;
+    if (!accessoryScanIds.length) return sortFavoritesFirst(rows, accessoryFavoriteIds);
     const rank = new Map(accessoryScanIds.map((id, i) => [id, i]));
     return [...rows].sort((a, b) => (rank.get(a.id) ?? 999) - (rank.get(b.id) ?? 999));
-  }, [accessorySearchQuery.data, accessoryScanIds]);
+  }, [accessorySearchQuery.data, accessoryScanIds, accessoryFavoriteIds]);
 
   useEffect(() => {
     if (!isOpen) setAccessoryScan(null);
@@ -564,9 +569,12 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
                           style={{ height: (group.items?.length || 0) > 4 ? '18rem' : undefined }}
                           title="Drag the bottom-right corner to resize"
                         >
-                          {filterRecommendedGroupItems(
-                            group.items,
-                            recommendedCategorySearch[group.key]
+                          {sortFavoritesFirst(
+                            filterRecommendedGroupItems(
+                              group.items,
+                              recommendedCategorySearch[group.key]
+                            ),
+                            accessoryFavoriteIds
                           ).map((a) => {
                             const pickType = resolveAccessoryPickerType(a, a.type);
                             const outOfStock = isAccessoryPickerOutOfStock(a, {
@@ -611,6 +619,13 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
                                     })}
                                   </span>
                                 </span>
+                                <AccessoryFavoriteStar
+                                  active={accessoryFavoriteIds.has(accessoryFavoriteKey(a))}
+                                  name={a.name_snapshot}
+                                  onToggle={() =>
+                                    void toggleAccessoryFavorite(accessoryFavoriteKey(a))
+                                  }
+                                />
                               </label>
                             );
                           })}
@@ -778,6 +793,11 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
                           {alreadyAdded ? ' · on line' : ''}
                         </div>
                       </div>
+                      <AccessoryFavoriteStar
+                        active={accessoryFavoriteIds.has(accessoryFavoriteKey(a))}
+                        name={a.name}
+                        onToggle={() => void toggleAccessoryFavorite(accessoryFavoriteKey(a))}
+                      />
                     </label>
                   );
                 })
