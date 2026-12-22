@@ -1534,6 +1534,28 @@ const TOKEN_PRINT_COLUMNS = {
  * @param {'product'|'accessory'} kind
  * @param {string[]} [itemIds] product lines printed (omitted = all)
  */
+/**
+ * A swapped product needs a fresh token. Lines already covered by the order-level stamp
+ * (older bookings) keep it on their own row so only the swapped line shows as unprinted.
+ */
+async function reopenProductTokenAfterReplace(trx, shopId, orderId, replacedItemIds) {
+  const order = await trx('orders')
+    .where({ id: orderId, shop_id: shopId })
+    .select('product_token_printed_at')
+    .first();
+  const stamp = order?.product_token_printed_at;
+  if (!stamp) return;
+  await trx('order_items')
+    .where({ order_id: orderId, shop_id: shopId })
+    .whereNull('token_printed_at')
+    .whereNotIn('id', replacedItemIds)
+    .where('created_at', '<=', stamp)
+    .update({ token_printed_at: stamp });
+  await trx('orders')
+    .where({ id: orderId, shop_id: shopId })
+    .update({ product_token_printed_at: null });
+}
+
 export async function markOrderTokenPrinted(shopId, orderId, kind, itemIds) {
   const column = TOKEN_PRINT_COLUMNS[kind];
   if (!column) throw badRequest('Invalid token print kind');
@@ -2190,6 +2212,7 @@ export async function updateOrder(shopId, orderId, data, userId) {
       return { stage_flags: syncedStage };
     };
 
+    const replacedProductItemIds = [];
     for (const item of productItems) {
       const isNewItem = !item.id;
       const persistedStage = item.id ? itemStageById.get(item.id) : null;
@@ -2226,6 +2249,8 @@ export async function updateOrder(shopId, orderId, data, userId) {
           itemUpdate.received_at = null;
           itemUpdate.replacement_version =
             Number(dbItemById.get(item.id)?.replacement_version || 0) + 1;
+          itemUpdate.token_printed_at = null;
+          replacedProductItemIds.push(item.id);
         }
         if (isReconcile) {
           itemUpdate.prepared_at = null;
@@ -2254,6 +2279,9 @@ export async function updateOrder(shopId, orderId, data, userId) {
       await trx('order_items').insert(row);
       const lineKey = item.line_id ? String(item.line_id).trim() : '';
       if (lineKey) lineIdToOrderItemId.set(lineKey, row.id);
+    }
+    if (replacedProductItemIds.length) {
+      await reopenProductTokenAfterReplace(trx, shopId, orderId, replacedProductItemIds);
     }
 
     for (const item of accessoryItems) {

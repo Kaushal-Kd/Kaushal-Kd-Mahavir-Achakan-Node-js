@@ -31,6 +31,7 @@ import {
 } from '@wrs/shared';
 import clsx from 'clsx';
 import {
+  ArrowLeftRight,
   Camera,
   GripVertical,
   History,
@@ -74,6 +75,7 @@ import { useAccessoryFavorites } from '../../hooks/api/useAccessoryFavorites.js'
 import { accessoryFavoriteKey, sortFavoritesFirst } from '../../lib/accessoryFavorites.js';
 import BookingLogsModal from '../../components/booking/BookingLogsModal.jsx';
 import SettlementModal from './SettlementModal.jsx';
+import BookingLineReplaceModal from '../../components/booking/BookingLineReplaceModal.jsx';
 import ProductRentalHistoryModal from '../../components/booking/ProductRentalHistoryModal.jsx';
 import LineNotesCell from '../../components/booking/LineNotesCell.jsx';
 import ReplacementRequirementsPanel from './ReplacementRequirementsPanel.jsx';
@@ -144,6 +146,7 @@ import {
 import { loadFullBookingDraft } from '../../lib/bookingDraftSync.js';
 import {
   accessoryPickerAvailableQty,
+  catalogAccessoryToLine,
   compositeAccessoryDisplayOrder,
   ensureAccessoryLineIds,
   formatAccessoryDateAvailability,
@@ -2978,6 +2981,204 @@ const CreateOrder = ({ mode, orderId }) => {
       setProductField(line.line_id, { qty: wanted, free_qty: result.freeQty });
     } finally {
       setQtyValidatingLineId('');
+    }
+  };
+
+  const [replaceTarget, setReplaceTarget] = useState(null);
+  const [replaceBusy, setReplaceBusy] = useState(false);
+
+  const openReplaceLine = (line, accessory = null) => {
+    if (!pickupDate || !returnDate) {
+      toast.warning('Set delivery and return dates first');
+      return;
+    }
+    const row = accessory || line;
+    if (row._delivered) {
+      toast.warning('This item is already delivered, so it cannot be replaced.');
+      return;
+    }
+    const isAccessory = Boolean(accessory) || line.line_kind === 'standalone_accessory';
+    setReplaceTarget({
+      mode: isAccessory ? 'accessory' : 'product',
+      lineId: line.line_id,
+      accessoryLineId: accessory?.line_id || null,
+      label: [row.code_snapshot, row.name_snapshot].filter(Boolean).join(' · '),
+      type: row.type || 'rent',
+      qty: Math.max(1, Number(row.qty) || 1),
+    });
+  };
+
+  const replaceProductOnLine = async (target, product) => {
+    const line = linesRef.current.find((l) => l.line_id === target.lineId);
+    if (!line) return false;
+    if (addedProductIds.has(String(product.id))) {
+      toast.warning('This product is already added in booking.');
+      return false;
+    }
+    const qty = Math.max(1, Number(line.qty) || 1);
+    const type = getDefaultProductLineType(product);
+    const label = product.name || product.code || 'Product';
+    if (type === 'sell') {
+      const sellResult = await validateSellProductQty({
+        productId: product.id,
+        excludeOrderId: isEditMode ? orderId : undefined,
+        label,
+      });
+      if (!sellResult.ok) {
+        toast.warning(sellResult.message);
+        return false;
+      }
+    } else {
+      const availability = await productsApi.checkAvailability({
+        product_id: product.id,
+        from: pickupDate,
+        to: returnDate,
+        qty,
+        ...(isEditMode && orderId ? { exclude_order_id: orderId } : {}),
+      });
+      const data = availability?.data || {};
+      if (!data.available) {
+        const free = Number(data.free_qty || 0);
+        toast.warning(
+          free > 0
+            ? `${label} is not available. Needed ${qty}, only ${free} free.`
+            : `${label} is not available for selected dates.`
+        );
+        return false;
+      }
+    }
+    setLines((prev) =>
+      prev.map((l) =>
+        l.line_id !== target.lineId
+          ? l
+          : {
+              ...l,
+              product_id: product.id,
+              code_snapshot: product.code,
+              name_snapshot: product.name,
+              main_image: product.main_image || null,
+              price: catalogPriceForType(product, type),
+              discount: 0,
+              type,
+              category_id: product.category_id || null,
+              total_qty: Number(product.total_qty || 0),
+              free_qty: Number(product.free_qty || 0),
+              booked_qty: Number(product.booked_qty || 0),
+              in_delivery_qty: Number(product.in_delivery_qty || 0),
+              return_pending_qty: Number(product.return_pending_qty || 0),
+              washing_qty: Number(product.washing_qty || 0),
+              repair_qty: Number(product.repair_qty || 0),
+              next_available_date: product.next_available_date || null,
+              gap_days: Number(product.gap_days || 0),
+              can_book: true,
+            }
+      )
+    );
+    toast.success(`${target.label || 'Product'} replaced with ${product.code || label}. Accessories kept.`);
+    return true;
+  };
+
+  const replaceAccessoryOnLine = async (target, accessory) => {
+    const line = linesRef.current.find((l) => l.line_id === target.lineId);
+    if (!line) return false;
+    const isStandalone = !target.accessoryLineId;
+    const old = isStandalone
+      ? line
+      : (line.accessories || []).find((a) => a.line_id === target.accessoryLineId);
+    if (!old) return false;
+    if (
+      !isStandalone &&
+      (line.accessories || []).some(
+        (a) => a.selected && a.line_id !== old.line_id && String(a.accessory_id) === String(accessory.id)
+      )
+    ) {
+      toast.warning(`${accessory.name} is already on this product.`);
+      return false;
+    }
+    const type = old.type === 'sell' ? 'sell' : 'rent';
+    const qty = Math.max(1, Number(old.qty) || 1);
+    if (type === 'sell') {
+      if (Math.max(0, Number(accessory.qty || 0)) < qty) {
+        toast.warning(`${accessory.name} has only ${Number(accessory.qty || 0)} in stock.`);
+        return false;
+      }
+    } else {
+      const result = await validateRentAccessoryQty({
+        accessoryId: accessory.id,
+        from: pickupDate,
+        to: returnDate,
+        qty,
+        excludeOrderId: isEditMode ? orderId : undefined,
+        label: accessory.name || 'Accessory',
+      });
+      if (!result.ok) {
+        toast.warning(result.message);
+        return false;
+      }
+    }
+    const fresh = catalogAccessoryToLine(accessory);
+    const swapped = {
+      ...fresh,
+      qty,
+      type,
+      price: Number(type === 'sell' ? accessory.price_sell : accessory.price_rent) || 0,
+      gst_percent: Number(old.gst_percent || 0),
+      accessory_order_status: old.accessory_order_status || fresh.accessory_order_status,
+      display_order: old.display_order ?? fresh.display_order,
+      category_display_order: old.category_display_order ?? null,
+      remarks: old.remarks || '',
+    };
+    setLines((prev) =>
+      prev.map((l) => {
+        if (l.line_id !== target.lineId) return l;
+        if (isStandalone) {
+          return {
+            ...l,
+            persisted_id: undefined,
+            _delivered: false,
+            _hydrated_given_status: undefined,
+            _hydrated_stage_flags: undefined,
+            accessory_id: swapped.accessory_id,
+            name_snapshot: swapped.name_snapshot,
+            main_image: swapped.image_url,
+            price: swapped.price,
+            discount: 0,
+            catalog_price_rent: swapped.catalog_price_rent,
+            catalog_price_sell: swapped.catalog_price_sell,
+            category_id: swapped.category_id,
+            category_name: swapped.category_name,
+            stock_qty: swapped.stock_qty,
+            free_qty: swapped.free_qty,
+            total_qty: swapped.total_qty,
+            booked_qty: 0,
+          };
+        }
+        return {
+          ...l,
+          accessories: (l.accessories || []).flatMap((a) => {
+            if (a.line_id !== old.line_id) return [a];
+            return a.source === 'manual' ? [swapped] : [deselectAccessoryRow(a), swapped];
+          }),
+        };
+      })
+    );
+    toast.success(`${target.label || 'Accessory'} replaced with ${accessory.name}.`);
+    return true;
+  };
+
+  const handleReplacePick = async (row) => {
+    if (!replaceTarget || replaceBusy) return;
+    setReplaceBusy(true);
+    try {
+      const done =
+        replaceTarget.mode === 'product'
+          ? await replaceProductOnLine(replaceTarget, row)
+          : await replaceAccessoryOnLine(replaceTarget, row);
+      if (done) setReplaceTarget(null);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Could not check availability. Try again.'));
+    } finally {
+      setReplaceBusy(false);
     }
   };
 
@@ -5988,6 +6189,19 @@ const CreateOrder = ({ mode, orderId }) => {
                               ) : null}
                               <button
                                 type="button"
+                                onClick={() => openReplaceLine(line)}
+                                className="text-gray-400 hover:text-brand"
+                                title={
+                                  line.line_kind === 'standalone_accessory'
+                                    ? 'Replace accessory'
+                                    : 'Replace product (keeps its accessories)'
+                                }
+                                aria-label="Replace"
+                              >
+                                <ArrowLeftRight size={14} />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => removeProductLine(line.line_id)}
                                 className="text-gray-400 hover:text-red-600"
                                 aria-label="Remove"
@@ -6246,15 +6460,26 @@ const CreateOrder = ({ mode, orderId }) => {
                             ) : null}
                             <td className="px-2 py-1.5 text-[10px] text-gray-400 text-center">—</td>
                             <td className="px-2 py-1.5 text-center">
-                              <button
-                                type="button"
-                                onClick={() => removeAccessoryLine(line.line_id, a.line_id)}
-                                className="text-gray-400 hover:text-red-600"
-                                title="Remove linked accessory"
-                                aria-label="Remove linked accessory"
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openReplaceLine(line, a)}
+                                  className="text-gray-400 hover:text-brand"
+                                  title="Replace accessory"
+                                  aria-label="Replace accessory"
+                                >
+                                  <ArrowLeftRight size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => removeAccessoryLine(line.line_id, a.line_id)}
+                                  className="text-gray-400 hover:text-red-600"
+                                  title="Remove linked accessory"
+                                  aria-label="Remove linked accessory"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -6778,6 +7003,20 @@ const CreateOrder = ({ mode, orderId }) => {
         </div>
       </div>
 
+      <BookingLineReplaceModal
+        open={Boolean(replaceTarget)}
+        mode={replaceTarget?.mode || 'product'}
+        currentLabel={replaceTarget?.label || ''}
+        lineType={replaceTarget?.type || 'rent'}
+        qty={replaceTarget?.qty || 1}
+        pickupDate={pickupDate || ''}
+        returnDate={returnDate || ''}
+        excludeOrderId={isEditMode && orderId ? orderId : undefined}
+        excludeIds={replaceTarget?.mode === 'product' ? [...addedProductIds] : []}
+        busy={replaceBusy}
+        onClose={() => setReplaceTarget(null)}
+        onPick={handleReplacePick}
+      />
       <ProductRentalHistoryModal
         isOpen={historyOpen}
         onClose={() => {
@@ -7689,6 +7928,19 @@ function resolveAccessoryModalRemarksSeed(lines, lineId, mode) {
   return (unique.length === 1 ? unique[0] : pool[0]).slice(0, 500);
 }
 
+function bookingRowIsDelivered(row) {
+  if (row?.delivered_at) return true;
+  let flags = row?.stage_flags;
+  if (typeof flags === 'string') {
+    try {
+      flags = JSON.parse(flags);
+    } catch {
+      flags = null;
+    }
+  }
+  return Boolean(flags && (flags.delivered === true || flags.delivered === 1));
+}
+
 function hydrateLinesFromOrder(order) {
   const orderSalesPersonId = order?.sales_person_id || null;
   const orderSalesPersonName = String(order?.sales_person_name || '').trim();
@@ -7700,6 +7952,7 @@ function hydrateLinesFromOrder(order) {
     return {
       line_id: createLocalId(),
       persisted_id: item.id,
+      _delivered: bookingRowIsDelivered(item),
       product_id: item.product_id,
       expected_product_id: item.product_id,
       expected_line_version: Number(item.replacement_version || 0),
@@ -7740,6 +7993,7 @@ function hydrateLinesFromOrder(order) {
     const next = {
       line_id: createLocalId(),
       persisted_id: a.id,
+      _delivered: bookingRowIsDelivered(a),
       accessory_id: a.accessory_id,
       name_snapshot: a.name_snapshot || 'Accessory',
       image_url: a.image_url || a.main_image || a.image || a.photo || null,
@@ -7779,6 +8033,7 @@ function hydrateLinesFromOrder(order) {
         line_id: createLocalId(),
         line_kind: 'standalone_accessory',
         persisted_id: a.id,
+        _delivered: bookingRowIsDelivered(a),
         accessory_id: a.accessory_id,
         name_snapshot: a.name_snapshot || 'Accessory',
         main_image: a.image_url || a.main_image || a.image || a.photo || null,
