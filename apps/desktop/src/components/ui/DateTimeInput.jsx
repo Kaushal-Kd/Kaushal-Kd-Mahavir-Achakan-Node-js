@@ -1,14 +1,13 @@
-import clsx from 'clsx';
 import PropTypes from 'prop-types';
 
 import DatePicker from './DatePicker.jsx';
-import { joinDateTimeLocal, splitDateTimeLocal } from './dateTimeParts.js';
+import { formatDateTimeDisplay, joinDateTimeLocal, splitDateTimeLocal } from './dateTimeParts.js';
 
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
 /**
- * Date + time field that always shows a 12-hour clock with AM/PM. The browser's own
+ * One field for date and time, always shown with AM/PM; clicking it opens the calendar and time. The browser's own
  * datetime-local input follows the PC's clock setting and shows 24-hour time on many PCs.
  * Value and onChange keep the datetime-local format (`YYYY-MM-DDTHH:mm`).
  */
@@ -34,83 +33,75 @@ export default function DateTimeInput({
     const v = joinDateTimeLocal(next);
     onChange?.({ target: { value: v }, currentTarget: { value: v } });
   };
-  const selectClass = clsx(
-    'input w-auto px-1.5',
-    error && 'border-red-400 focus:border-red-500 focus:ring-red-400'
+  const timeControls = (
+    <div className="mt-2 flex items-center gap-2 border-t border-gray-100 pt-2">
+      <span className="text-sm font-medium text-gray-700">Time</span>
+      <select
+        aria-label="Hour"
+        className="input ml-auto w-16 px-2"
+        disabled={!parts.date}
+        value={parts.hour || '12'}
+        onChange={(e) => emit({ hour: e.target.value })}
+      >
+        {HOURS.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Minute"
+        className="input w-16 px-2"
+        disabled={!parts.date}
+        value={parts.minute || '00'}
+        onChange={(e) => emit({ minute: e.target.value })}
+      >
+        {MINUTES.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="AM or PM"
+        className="input w-[4.5rem] px-2"
+        disabled={!parts.date}
+        value={parts.period}
+        onChange={(e) => emit({ period: e.target.value })}
+      >
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </select>
+    </div>
   );
-  const timeDisabled = disabled || !parts.date;
 
   return (
-    <div className={clsx('w-full min-w-0', className)} onBlur={onBlur}>
-      {label ? (
-        <label htmlFor={id} className="label">
-          {label}
-          {required ? <span className="text-red-500 ml-0.5">*</span> : null}
-        </label>
-      ) : null}
-      <div className="flex items-center gap-1">
-        <DatePicker
-          id={id}
-          className="flex-1 min-w-[7.5rem]"
-          required={required}
-          disabled={disabled}
-          value={parts.date}
-          min={min ? String(min).slice(0, 10) : undefined}
-          max={max ? String(max).slice(0, 10) : undefined}
-          panelAlign={panelAlign}
-          onChange={(e) => {
-            const date = e.target.value;
-            if (!date) {
-              onChange?.({ target: { value: '' }, currentTarget: { value: '' } });
-              return;
-            }
-            emit({ date, hour: parts.hour || '12', minute: parts.minute || '00' });
-          }}
-        />
-        <select
-          aria-label="Hour"
-          className={selectClass}
-          disabled={timeDisabled}
-          value={parts.hour || '12'}
-          onChange={(e) => emit({ hour: e.target.value })}
-        >
-          {HOURS.map((h) => (
-            <option key={h} value={h}>
-              {h}
-            </option>
-          ))}
-        </select>
-        <span className="text-gray-500">:</span>
-        <select
-          aria-label="Minute"
-          className={selectClass}
-          disabled={timeDisabled}
-          value={parts.minute || '00'}
-          onChange={(e) => emit({ minute: e.target.value })}
-        >
-          {MINUTES.map((m) => (
-            <option key={m} value={m}>
-              {m}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="AM or PM"
-          className={selectClass}
-          disabled={timeDisabled}
-          value={parts.period}
-          onChange={(e) => emit({ period: e.target.value })}
-        >
-          <option value="AM">AM</option>
-          <option value="PM">PM</option>
-        </select>
-      </div>
-      {error ? (
-        <p className="mt-1 text-xs text-red-600">{error}</p>
-      ) : hint ? (
-        <p className="mt-1 text-xs text-gray-500">{hint}</p>
-      ) : null}
-    </div>
+    <DatePicker
+      id={id}
+      label={label}
+      hint={hint}
+      error={error}
+      className={className}
+      inputClassName="pl-2 pr-7 tracking-tight"
+      required={required}
+      disabled={disabled}
+      value={parts.date}
+      displayValue={formatDateTimeDisplay(value)}
+      placeholder="DD-MM-YYYY hh:mm AM"
+      min={min ? String(min).slice(0, 10) : undefined}
+      max={max ? String(max).slice(0, 10) : undefined}
+      panelAlign={panelAlign}
+      panelExtra={timeControls}
+      onBlur={onBlur}
+      onChange={(e) => {
+        const date = e.target.value;
+        if (!date) {
+          onChange?.({ target: { value: '' }, currentTarget: { value: '' } });
+          return;
+        }
+        emit({ date, hour: parts.hour || '12', minute: parts.minute || '00' });
+      }}
+    />
   );
 }
 
@@ -127,5 +118,5 @@ DateTimeInput.propTypes = {
   onBlur: PropTypes.func,
   min: PropTypes.string,
   max: PropTypes.string,
-  panelAlign: PropTypes.string,
+  panelAlign: PropTypes.oneOf(['start', 'end']),
 };

@@ -5094,7 +5094,10 @@ const CreateOrder = ({ mode, orderId }) => {
             ) : null}
           </div>
 
-          <div ref={customerFieldRef} className="grid grid-cols-1 md:grid-cols-6 gap-2">
+          <div
+            ref={customerFieldRef}
+            className="grid grid-cols-1 md:grid-cols-[minmax(12rem,1fr)_repeat(5,minmax(0,1fr))] gap-2"
+          >
             <div ref={bookingDateTimeFieldRef}>
               <Input
                 label="Booking date & time"

@@ -5,6 +5,8 @@ import PropTypes from 'prop-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+const PANEL_WITH_TIME_HEIGHT = 440;
+
 function DatePicker({
   id = undefined,
   label = undefined,
@@ -22,11 +24,14 @@ function DatePicker({
   max = undefined,
   inputRef = undefined,
   panelAlign = 'start',
+  displayValue = undefined,
+  panelExtra = undefined,
 }) {
   const controlId = id || `date-${Math.random().toString(36).slice(2, 8)}`;
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
+  const hasExtra = Boolean(panelExtra);
   const [open, setOpen] = useState(false);
   const [panelPos, setPanelPos] = useState(null);
   const [viewMonth, setViewMonth] = useState(() => getBaseDate(value) || new Date());
@@ -38,12 +43,14 @@ function DatePicker({
     const width = 320;
     let left = panelAlign === 'end' ? rect.right - width : rect.left;
     left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+    // The taller date + time panel moves up when it would run past the bottom of the window.
+    const lowestTop = Math.max(8, window.innerHeight - PANEL_WITH_TIME_HEIGHT - 8);
     setPanelPos({
-      top: rect.bottom + 4,
+      top: hasExtra ? Math.min(rect.bottom + 4, lowestTop) : rect.bottom + 4,
       left,
       width,
     });
-  }, [panelAlign]);
+  }, [panelAlign, hasExtra]);
 
   useEffect(() => {
     if (!open) return;
@@ -108,7 +115,7 @@ function DatePicker({
     if (!day || isDisabledDay(day) || disabled) return;
     const next = toISO(day);
     onChange?.({ target: { value: next }, currentTarget: { value: next } });
-    setOpen(false);
+    if (!hasExtra) setOpen(false);
   };
 
   const clearDate = () => {
@@ -193,6 +200,7 @@ function DatePicker({
                 );
               })}
             </div>
+            {panelExtra}
             <div className="mt-2 flex items-center justify-between border-t border-gray-100 pt-2">
               <button
                 type="button"
@@ -211,6 +219,15 @@ function DatePicker({
               >
                 Today
               </button>
+              {hasExtra ? (
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="rounded bg-brand px-3 py-1 text-sm font-medium text-white"
+                >
+                  Done
+                </button>
+              ) : null}
             </div>
           </div>,
           document.body
@@ -234,7 +251,7 @@ function DatePicker({
           inputMode="none"
           readOnly
           disabled={disabled}
-          value={formatIsoDateDisplay(value)}
+          value={displayValue ?? formatIsoDateDisplay(value)}
           onClick={() => !disabled && setOpen(true)}
           onFocus={() => !disabled && setOpen(true)}
           onBlur={onBlur}
@@ -294,6 +311,10 @@ DatePicker.propTypes = {
   max: PropTypes.string,
   inputRef: PropTypes.oneOfType([PropTypes.func, PropTypes.shape({ current: PropTypes.any })]),
   panelAlign: PropTypes.oneOf(['start', 'end']),
+  /** Text shown in the field instead of the plain date */
+  displayValue: PropTypes.string,
+  /** Extra controls under the calendar; the panel then stays open after a date is picked */
+  panelExtra: PropTypes.node,
 };
 
 export default DatePicker;

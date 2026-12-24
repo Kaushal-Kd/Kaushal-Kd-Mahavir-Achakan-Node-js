@@ -19,3 +19,11 @@ export function joinDateTimeLocal({ date, hour, minute, period }) {
   const h24 = (h12 % 12) + (period === 'PM' ? 12 : 0);
   return `${date}T${String(h24).padStart(2, '0')}:${minute || '00'}`;
 }
+
+/** `2026-12-24T22:05` → `24-12-2026 10:05 PM` */
+export function formatDateTimeDisplay(value) {
+  const { date, hour, minute, period } = splitDateTimeLocal(value);
+  if (!date) return '';
+  const day = date.split('-').reverse().join('-');
+  return hour ? `${day} ${hour.padStart(2, '0')}:${minute} ${period}` : day;
+}
