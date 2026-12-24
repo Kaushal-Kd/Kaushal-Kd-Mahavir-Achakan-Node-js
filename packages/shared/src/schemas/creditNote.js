@@ -47,6 +47,8 @@ export const cancelOrderBodySchema = z
     security_account_id: z.string().trim().max(80).optional().nullable(),
     credit_note_amount: z.coerce.number().nonnegative().default(0),
     credit_note_remarks: z.string().trim().max(2000).optional().nullable(),
+    /** What happens to the money left after the refund: credit for the customer, or the shop keeps it. */
+    remaining_as: z.enum(['credit_note', 'income']).optional().default('credit_note'),
     canceled_at: z
       .string()
       .trim()
@@ -62,6 +64,13 @@ export const cancelOrderBodySchema = z
         code: z.ZodIssueCode.custom,
         message: 'Refund account is required when refund amount is greater than zero',
         path: ['refund_payment_account_id'],
+      });
+    }
+    if (data.remaining_as === 'income' && credit > 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Money kept as income cannot also be given as a credit note',
+        path: ['credit_note_amount'],
       });
     }
     const sec = Number(data.security_refund_amount || 0);

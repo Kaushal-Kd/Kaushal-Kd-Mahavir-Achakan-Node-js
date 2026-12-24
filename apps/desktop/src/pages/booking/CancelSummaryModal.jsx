@@ -24,6 +24,19 @@ import { formatSingleSecurityTxInline } from './securityTxInlineSummary.js';
 
 const CREDIT_NOTE_REMARKS = 'Bill cancelled';
 
+const REMAINING_OPTIONS = [
+  {
+    value: 'credit_note',
+    label: 'Credit note',
+    hint: 'Customer can use it on a later bill.',
+  },
+  {
+    value: 'income',
+    label: 'Keep as income',
+    hint: 'Shop keeps it. No credit note is made.',
+  },
+];
+
 function sumByCategory(payments, category) {
   return (Array.isArray(payments) ? payments : [])
     .filter((p) => p?.category === category && !p?.is_deleted)
@@ -50,6 +63,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
   const [securityAccountId, setSecurityAccountId] = useState('');
   const [securityTxOpen, setSecurityTxOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [remainingAs, setRemainingAs] = useState('credit_note');
   const [canceledAtLocal, setCanceledAtLocal] = useState(nowDatetimeLocal);
   const [canceledAtEdited, setCanceledAtEdited] = useState(false);
 
@@ -121,10 +135,12 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
   );
 
   const refundNum = round2(Number(refundAmount) || 0);
-  const autoCreditNoteNum = useMemo(
+  const remainingNum = useMemo(
     () => round2(Math.max(0, advanceNetPaid - refundNum)),
     [advanceNetPaid, refundNum]
   );
+  const autoCreditNoteNum = remainingAs === 'credit_note' ? remainingNum : 0;
+  const keptAsIncomeNum = remainingAs === 'income' ? remainingNum : 0;
   const securityRefundNum = round2(Number(securityRefundAmount) || 0);
   const maxRefundNow = useMemo(() => round2(Math.max(0, advanceNetPaid)), [advanceNetPaid]);
   const maxSecurityRefundNow = useMemo(() => round2(Math.max(0, securityHeldNow)), [securityHeldNow]);
@@ -160,6 +176,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
     setSecurityRefundAmount('');
     setSecurityAccountId('');
     setConfirmOpen(false);
+    setRemainingAs('credit_note');
     setCanceledAtLocal(nowDatetimeLocal());
     setCanceledAtEdited(false);
   }, [isOpen, orderId]);
@@ -171,6 +188,7 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
     refund_payment_account_id: refundNum > 0 ? refundPaymentAccountId : null,
     security_refund_amount: securityRefundNum,
     security_account_id: securityRefundNum > 0 ? securityAccountId : null,
+    remaining_as: remainingAs,
     credit_note_amount: autoCreditNoteNum,
     credit_note_remarks: autoCreditNoteNum > 0 ? CREDIT_NOTE_REMARKS : null,
     ...(canceledAtIso ? { canceled_at: canceledAtIso } : {}),
@@ -256,9 +274,18 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
         ) : null}
         {autoCreditNoteNum > 0 ? (
           <li>
-            <span className="text-gray-600">Credit note (auto):</span>{' '}
+            <span className="text-gray-600">Credit note to customer:</span>{' '}
             <span className="font-medium">{formatCurrency(autoCreditNoteNum)}</span>
             <span className="text-gray-500 text-xs block mt-0.5">{CREDIT_NOTE_REMARKS}</span>
+          </li>
+        ) : null}
+        {keptAsIncomeNum > 0 ? (
+          <li>
+            <span className="text-gray-600">Kept as income:</span>{' '}
+            <span className="font-medium">{formatCurrency(keptAsIncomeNum)}</span>
+            <span className="text-gray-500 text-xs block mt-0.5">
+              No credit note. The customer cannot use this amount later.
+            </span>
           </li>
         ) : null}
         {securityRefundNum > 0 ? (
@@ -494,12 +521,6 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
                   <span className="text-[10px] text-gray-500">No accounts</span>
                 )}
               </div>
-              {advanceNetPaid > 0 ? (
-                <p className="text-[10px] text-gray-500 mt-0.5">
-                  Credit note (auto): {formatCurrency(autoCreditNoteNum)}
-                  {autoCreditNoteNum > 0 ? ` · ${CREDIT_NOTE_REMARKS}` : ''}
-                </p>
-              ) : null}
             </div>
 
             <div className="min-w-0">
@@ -521,6 +542,43 @@ const CancelSummaryModal = ({ isOpen, orderId, onClose }) => {
               />
             </div>
           </div>
+
+          {advanceNetPaid > 0 ? (
+            <fieldset className="rounded border border-gray-200 px-3 py-2">
+              <legend className="px-1 text-[11px] font-semibold text-gray-800">
+                Remaining after refund:{' '}
+                <span className="tabular-nums">{formatCurrency(remainingNum)}</span>
+              </legend>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {REMAINING_OPTIONS.map((opt) => (
+                  <label
+                    key={opt.value}
+                    className={`flex items-start gap-2 rounded border px-2 py-2 ${
+                      remainingNum > 0 ? 'cursor-pointer' : 'opacity-50'
+                    } ${
+                      remainingAs === opt.value && remainingNum > 0
+                        ? 'border-brand bg-brand-light'
+                        : 'border-gray-200'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="cancel-remaining-as"
+                      className="mt-0.5"
+                      value={opt.value}
+                      checked={remainingAs === opt.value}
+                      disabled={remainingNum <= 0}
+                      onChange={() => setRemainingAs(opt.value)}
+                    />
+                    <span className="font-semibold text-gray-900">
+                      {opt.label}
+                      <span className="block text-[10px] font-normal text-gray-600">{opt.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
         </form>
       )}
     </Modal>

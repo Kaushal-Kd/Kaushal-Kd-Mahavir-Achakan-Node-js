@@ -3533,6 +3533,18 @@ export async function applyChecklistCommand(shopId, orderId, input, userId) {
   }
 }
 
+/**
+ * Money kept as income gets no entry of its own: it was already counted as income on the day it
+ * was received, so a second entry would count it twice.
+ */
+export function cancelChangeSummary({ refund, creditNote, keptAsIncome }) {
+  const parts = [];
+  if (refund > 0) parts.push(`refund ${refund}`);
+  if (creditNote > 0) parts.push(`credit note ${creditNote}`);
+  if (keptAsIncome > 0) parts.push(`kept as income ${keptAsIncome}`);
+  return parts.length ? `Order cancelled (${parts.join(', ')})` : 'Order cancelled';
+}
+
 export async function cancelOrder(shopId, orderId, userId, body = {}) {
   return orderTransaction(async (trx) => {
     await lockOrderInventory(trx, shopId, orderId);
@@ -3642,7 +3654,12 @@ export async function cancelOrder(shopId, orderId, userId, body = {}) {
       shop_id: shopId,
       user_id: userId || null,
       order_number: order.order_number,
-      change_summary: 'Order cancelled',
+      change_summary: cancelChangeSummary({
+        refund: refundAmt,
+        creditNote: creditAmt,
+        keptAsIncome:
+          body.remaining_as === 'income' ? round2(advanceNet - refundAmt - creditAmt) : 0,
+      }),
     });
     await syncReplacementRequirementsForOrder(trx, shopId, orderId, userId);
     return getOrderWithTrx(trx, shopId, orderId);

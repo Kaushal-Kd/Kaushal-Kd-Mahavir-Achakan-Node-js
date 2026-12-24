@@ -881,7 +881,14 @@ const ProcessOrder = () => {
                   value={order.return_date ? formatDate(order.return_date) : '—'}
                 />
                 <SummaryRow label="Total Amount" value={formatCurrency(order.total_amount || 0)} />
-                <SummaryRow label="Paid Amount" value={formatCurrency(order.paid_amount || 0)} />
+                <SummaryRow
+                  label={
+                    order.status === 'cancelled' && Number(order.paid_amount) > 0
+                      ? 'Kept as income'
+                      : 'Paid Amount'
+                  }
+                  value={formatCurrency(order.paid_amount || 0)}
+                />
                 <SummaryRow
                   label="Security deposit (expected)"
                   value={formatCurrency(order.deposit_amount || 0)}
