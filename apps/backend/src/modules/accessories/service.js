@@ -183,7 +183,7 @@ export async function listAccessories(shopId, query) {
   }
 
   qb.select('a.*');
-  const searchFields = ['a.name', 'a.code'];
+  const searchFields = query.search_in === 'product_code' ? ['a.code'] : ['a.name', 'a.code'];
   const sort =
     query.sort === 'code_natural'
       ? 'a.natural_code_sort_key,a.code,a.name'

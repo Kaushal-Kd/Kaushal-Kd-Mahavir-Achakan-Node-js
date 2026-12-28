@@ -27,3 +27,4 @@ export * from './financeAdmin.js';
 export * from './ipWhitelist.js';
 export * from './shopEmailSettings.js';
 export * from './gstInvoice.js';
+export * from './bookingSummary.js';

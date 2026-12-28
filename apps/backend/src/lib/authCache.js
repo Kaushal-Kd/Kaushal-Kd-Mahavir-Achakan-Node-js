@@ -1,3 +1,5 @@
+import { withRoleSensitiveLimits } from '@wrs/shared';
+
 const USER_TTL_MS = 60_000;
 const SHOP_ACCESS_TTL_MS = 60_000;
 
@@ -87,12 +89,13 @@ export async function hydrateShopPermissions(db, user, shopId) {
     .first('permissions', 'permissions_overridden');
   if (!membership) return null;
   const stored = safeParseJSON(membership.permissions);
+  const { getPermissionsForRole } = await import('../modules/roles/service.js');
+  const rolePerms = await getPermissionsForRole(user.role, shopId);
   if (membership.permissions_overridden && !permissionsEmpty(stored)) {
-    user.permissions = stored;
+    user.permissions = withRoleSensitiveLimits(stored, rolePerms);
     return user;
   }
-  const { getPermissionsForRole } = await import('../modules/roles/service.js');
-  user.permissions = (await getPermissionsForRole(user.role, shopId)) || stored || {};
+  user.permissions = rolePerms || stored || {};
   return user;
 }
 

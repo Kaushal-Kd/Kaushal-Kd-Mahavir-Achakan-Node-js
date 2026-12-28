@@ -79,6 +79,7 @@ const ChangePasswordPage = lazyRetry(() => import('./pages/profile/ChangePasswor
 const AccountLedger = lazyRetry(() => import('./pages/reports/AccountLedger.jsx'));
 const DailyCashbook = lazyRetry(() => import('./pages/reports/DailyCashbook.jsx'));
 const IncomeExpense = lazyRetry(() => import('./pages/reports/IncomeExpense.jsx'));
+const BookingSummary = lazyRetry(() => import('./pages/reports/BookingSummary.jsx'));
 const PendingBills = lazyRetry(() => import('./pages/reports/PendingBills.jsx'));
 const ProductPerformance = lazyRetry(() => import('./pages/reports/ProductPerformance.jsx'));
 const TrialBalance = lazyRetry(() => import('./pages/reports/TrialBalance.jsx'));
@@ -390,6 +391,7 @@ const App = () => {
                 <Route path="/custom-orders/new" element={<CustomOrderFormPage />} />
                 <Route path="/custom-orders/:id/edit" element={<CustomOrderFormPage />} />
                 <Route path="/reports/daily-cashbook" element={<DailyCashbook />} />
+                <Route path="/reports/booking-summary" element={<BookingSummary />} />
                 <Route path="/reports/pending-bills" element={<PendingBills />} />
                 <Route path="/reports/product-performance" element={<ProductPerformance />} />
                 <Route path="/reports/income-expense" element={<IncomeExpense />} />

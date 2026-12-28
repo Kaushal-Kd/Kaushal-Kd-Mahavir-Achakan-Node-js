@@ -9,6 +9,7 @@ export const reportsApi = {
   productHistory: (params) => api.get('/reports/product-history', { params }).then(unwrap),
   salesman: (params) => api.get('/reports/salesman', { params }).then(unwrap),
   productPerformance: (params) => api.get('/reports/product-performance', { params }).then(unwrap),
+  bookingSummary: (params) => api.get('/reports/booking-summary', { params }).then(unwrap),
   pendingBills: (params) => api.get('/reports/pending-bills', { params }).then(unwrap),
   billBookNumbers: (params) => api.get('/reports/bill-book-numbers', { params }).then(unwrap),
   incomeExpense: (params) => api.get('/reports/income-expense', { params }).then(unwrap),

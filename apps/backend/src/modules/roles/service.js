@@ -6,6 +6,7 @@ import {
   isSensitivePermissionKey,
   MENU_PERMISSION_BY_KEY,
   ROLES,
+  sensitivePermissionDefault,
 } from '@wrs/shared';
 
 import knex from '../../db/knex.js';
@@ -30,10 +31,10 @@ export function normalizeMatrix(matrix) {
   for (const m of ALL_PERMISSION_MODULES) {
     clean[m] = {};
     if (isSensitivePermissionKey(m)) {
-      // Default allowed until a shop admin explicitly turns it off.
+      // A key the shop admin never set keeps its own default (finance totals start hidden).
       const sensitive = matrix?.[m];
       for (const a of ALL_ACTIONS) {
-        clean[m][a] = sensitive && a in sensitive ? !!sensitive[a] : true;
+        clean[m][a] = sensitive && a in sensitive ? !!sensitive[a] : sensitivePermissionDefault(m);
       }
       continue;
     }
@@ -41,7 +42,7 @@ export function normalizeMatrix(matrix) {
     const input =
       matrix?.[m] ||
       (target?.legacy ? matrix?.[target.legacy] : null) ||
-      matrix?.[target?.parent] ||
+      (target?.adminOnlyUntilTicked ? null : matrix?.[target?.parent]) ||
       {};
     for (const a of ALL_ACTIONS) {
       clean[m][a] = !!input[a];

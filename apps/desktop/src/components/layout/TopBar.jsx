@@ -1,5 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Bell, Camera, Menu, PanelLeftOpen, Search, ShoppingCart, X } from 'lucide-react';
+import { globalSearchFieldsLabel, parseGlobalSearchFields } from '@wrs/shared';
+import { Bell, Camera, ChevronDown, Menu, PanelLeftOpen, Search, ShoppingCart, X } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -15,6 +16,7 @@ import { useIsMobileNav } from '../../hooks/useBreakpoint.js';
 import { lazyRetry } from '../../lib/lazyRetry.js';
 import { toast, useUIStore } from '../../stores/uiStore.js';
 import { parseBillBarcodeValue, resolveBillFromScan } from '../../utils/billBarcode.js';
+import SearchByPanel from './SearchByPanel.jsx';
 import ShopSelector from './ShopSelector.jsx';
 import SyncIndicator from './SyncIndicator.jsx';
 import UserMenu from './UserMenu.jsx';
@@ -47,6 +49,17 @@ function saleSearchTitle(row) {
   return parts.length ? parts.join(' · ') : `Sale #${row.id}`;
 }
 
+/** Address and bill book no. are not in the title, so show them when they are what matched. */
+function matchedDetail(row, term) {
+  const needle = term.toLowerCase();
+  const has = (value) => Boolean(value) && String(value).toLowerCase().includes(needle);
+  const address = row.customer_address || row.address;
+  const parts = [];
+  if (has(row.bill_book_no)) parts.push(`Bill Book No. ${row.bill_book_no}`);
+  if (has(address)) parts.push(String(address));
+  return parts.join(' · ');
+}
+
 function accessorySearchTitle(row) {
   const name = row.name || 'Accessory';
   const code = row.code || row.barcode || '';
@@ -67,6 +80,8 @@ const TopBar = () => {
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [searchByOpen, setSearchByOpen] = useState(false);
+  const [searchFields, setSearchFields] = useState([]);
   const [scannerOpen, setScannerOpen] = useState(false);
   const { data: cartDraftRows } = useQuery({
     queryKey: queryKeys.drafts.availabilityCart,
@@ -83,20 +98,26 @@ const TopBar = () => {
   }, [cartDraftRows]);
   const term = debouncedSearch.trim();
   const searchEnabled = term.length > 1;
+  const searchIn = searchFields.join(',');
+  const searchInParam = searchIn ? { search_in: searchIn } : {};
+  const searchAccessories = !searchFields.length || searchFields.includes('product_code');
   const searchQueries = useQueries({
     queries: [
       {
-        queryKey: ['topbar-search', 'bookings', term],
+        queryKey: ['topbar-search', 'bookings', term, searchIn],
         queryFn: () =>
-          ordersApi.list({ search: term, per_page: SEARCH_HIT_LIMIT }).then((r) => r.data || []),
+          ordersApi
+            .list({ search: term, ...searchInParam, per_page: SEARCH_HIT_LIMIT })
+            .then((r) => r.data || []),
         enabled: searchEnabled,
       },
       {
-        queryKey: ['topbar-search', 'sales', term],
+        queryKey: ['topbar-search', 'sales', term, searchIn],
         queryFn: () =>
           salesApi
             .list({
               search: term,
+              ...searchInParam,
               per_page: SEARCH_HIT_LIMIT,
               page: 1,
               sort: '-s.sale_date',
@@ -105,10 +126,16 @@ const TopBar = () => {
         enabled: searchEnabled,
       },
       {
-        queryKey: ['topbar-search', 'accessories', term],
+        queryKey: ['topbar-search', 'accessories', term, searchFields.length ? 'code' : ''],
         queryFn: () =>
-          accessoriesApi.list({ search: term, per_page: SEARCH_HIT_LIMIT }).then((r) => r.data || []),
-        enabled: searchEnabled,
+          accessoriesApi
+            .list({
+              search: term,
+              ...(searchFields.length ? { search_in: 'product_code' } : {}),
+              per_page: SEARCH_HIT_LIMIT,
+            })
+            .then((r) => r.data || []),
+        enabled: searchEnabled && searchAccessories,
       },
     ],
   });
@@ -116,22 +143,22 @@ const TopBar = () => {
   const loading = searchEnabled && searchQueries.some((q) => q.isLoading);
   const bookings = bookingQ?.data || [];
   const sales = saleQ?.data || [];
-  const accessories = accessoryQ?.data || [];
+  const accessories = searchAccessories ? accessoryQ?.data || [] : [];
   const hasAnyResult = bookings.length || sales.length || accessories.length;
 
   const searchHits = useMemo(() => {
     const hits = [];
     for (const row of bookings) {
-      hits.push({ kind: 'booking', row, title: bookingSearchTitle(row) });
+      hits.push({ kind: 'booking', row, title: bookingSearchTitle(row), detail: matchedDetail(row, term) });
     }
     for (const row of sales) {
-      hits.push({ kind: 'sale', row, title: saleSearchTitle(row) });
+      hits.push({ kind: 'sale', row, title: saleSearchTitle(row), detail: matchedDetail(row, term) });
     }
     for (const row of accessories) {
       hits.push({ kind: 'accessory', row, title: accessorySearchTitle(row) });
     }
     return hits;
-  }, [bookings, sales, accessories]);
+  }, [bookings, sales, accessories, term]);
 
   useEffect(() => {
     loadBarcodeScanner();
@@ -144,7 +171,9 @@ const TopBar = () => {
 
   useEffect(() => {
     const onDocClick = (event) => {
-      if (!searchWrapRef.current?.contains(event.target)) setDropdownOpen(false);
+      if (searchWrapRef.current?.contains(event.target)) return;
+      setDropdownOpen(false);
+      setSearchByOpen(false);
     };
     document.addEventListener('mousedown', onDocClick);
     return () => document.removeEventListener('mousedown', onDocClick);
@@ -168,6 +197,7 @@ const TopBar = () => {
 
   const openScanner = useCallback(() => {
     setDropdownOpen(false);
+    setSearchByOpen(false);
     setScannerOpen(true);
   }, []);
 
@@ -206,7 +236,7 @@ const TopBar = () => {
     [navigate]
   );
 
-  const searchDropdown = dropdownOpen ? (
+  const searchDropdown = dropdownOpen && !searchByOpen ? (
     <div className="absolute top-[calc(100%+0.35rem)] left-0 right-0 rounded-md border border-gray-200 bg-surface shadow-pop z-40 max-h-[min(22rem,70vh)] overflow-auto p-1">
       {searchEnabled ? (
         <>
@@ -216,7 +246,24 @@ const TopBar = () => {
               {searchHits.map((hit) => (
                 <SearchHitRow key={`${hit.kind}-${hit.row.id}`} hit={hit} onPick={() => goHit(hit.kind, hit.row)} />
               ))}
-              {!hasAnyResult ? <ResultHint text="No matching records found." /> : null}
+              {!hasAnyResult ? (
+                <ResultHint
+                  text={
+                    searchFields.length
+                      ? `No match in ${globalSearchFieldsLabel(searchFields)}.`
+                      : 'No matching records found.'
+                  }
+                />
+              ) : null}
+              {!hasAnyResult && searchFields.length ? (
+                <button
+                  type="button"
+                  className="px-2 pb-2 text-xs font-medium text-brand hover:underline"
+                  onClick={() => setSearchFields([])}
+                >
+                  Search in all fields
+                </button>
+              ) : null}
             </>
           ) : null}
         </>
@@ -237,7 +284,10 @@ const TopBar = () => {
             setSearch(e.target.value);
             setDropdownOpen(true);
           }}
-          onFocus={() => setDropdownOpen(true)}
+          onFocus={() => {
+            setSearchByOpen(false);
+            setDropdownOpen(true);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -250,6 +300,22 @@ const TopBar = () => {
         />
         <button
           type="button"
+          onClick={() => setSearchByOpen((open) => !open)}
+          className={`inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+            searchFields.length
+              ? 'border-brand bg-brand-light text-brand'
+              : 'border-gray-200 bg-surface text-gray-600 hover:text-brand'
+          }`}
+          title="Choose what to search by"
+          aria-label={`Search by: ${globalSearchFieldsLabel(searchFields)}`}
+          aria-haspopup="dialog"
+          aria-expanded={searchByOpen}
+        >
+          {globalSearchFieldsLabel(searchFields)}
+          <ChevronDown size={12} aria-hidden />
+        </button>
+        <button
+          type="button"
           onMouseDown={(e) => e.preventDefault()}
           onClick={openScanner}
           className="shrink-0 rounded-md p-0.5 text-gray-500 hover:text-brand hover:bg-brand-light/60"
@@ -260,6 +326,16 @@ const TopBar = () => {
         </button>
       </div>
       {searchDropdown}
+      {searchByOpen ? (
+        <SearchByPanel
+          selected={searchFields}
+          onChange={(next) => setSearchFields(parseGlobalSearchFields(next))}
+          onClose={() => {
+            setSearchByOpen(false);
+            if (search.trim()) setDropdownOpen(true);
+          }}
+        />
+      ) : null}
     </div>
   );
 
@@ -358,7 +434,10 @@ const SearchHitRow = ({ hit, onPick }) => {
       onClick={onPick}
       className="w-full flex items-start justify-between gap-2 text-left px-2 py-2 rounded-md hover:bg-gray-50 border-b border-gray-100 last:border-b-0"
     >
-      <span className="min-w-0 flex-1 text-xs text-gray-800 leading-snug break-words">{hit.title}</span>
+      <span className="min-w-0 flex-1 text-xs text-gray-800 leading-snug break-words">
+        {hit.title}
+        {hit.detail ? <span className="block text-[11px] text-gray-500">{hit.detail}</span> : null}
+      </span>
       <Badge tone={badgeTone} className="shrink-0 mt-0.5">
         {meta.typeLabel}
       </Badge>
@@ -371,6 +450,7 @@ SearchHitRow.propTypes = {
     kind: PropTypes.oneOf(Object.keys(KIND_META)).isRequired,
     row: PropTypes.shape({ id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]) }).isRequired,
     title: PropTypes.string.isRequired,
+    detail: PropTypes.string,
   }).isRequired,
   onPick: PropTypes.func.isRequired,
 };

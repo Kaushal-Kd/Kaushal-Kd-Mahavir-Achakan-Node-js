@@ -18,9 +18,11 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Search,
   ShoppingCart,
   Truck,
   Undo2,
+  X,
 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -41,6 +43,7 @@ import SmartImage from '../components/ui/SmartImage.jsx';
 import { ACCESSORY_BASE_PATH } from '../lib/accessoryRoutes.js';
 import { dashboardApi } from '../lib/api/dashboard.js';
 import { draftsApi } from '../lib/api/drafts.js';
+import { calendarEventsInOrder, filterCalendarEvents } from '../lib/calendarSearch.js';
 import { queryKeys } from '../lib/queryKeys.js';
 import { lazyRetry } from '../lib/lazyRetry.js';
 import { remindersApi } from '../lib/api/reminders.js';
@@ -937,7 +940,10 @@ const CalendarCard = () => {
     return cells;
   }, [cursor]);
 
-  const events = data?.events || {};
+  const [search, setSearch] = useState('');
+  const searching = search.trim().length > 0;
+  const events = useMemo(() => filterCalendarEvents(data?.events || {}, search), [data, search]);
+  const monthLabel = cursor.toLocaleString('default', { month: 'long', year: 'numeric' });
   const todayISO = toLocalISODate(new Date());
   const shift = (n) => {
     const d = new Date(cursor);
@@ -947,21 +953,48 @@ const CalendarCard = () => {
 
   const [selected, setSelected] = useState(todayISO);
   const [showAllEvents, setShowAllEvents] = useState(false);
-  const dayEvents = events[selected] || [];
+  const dayEvents = searching ? calendarEventsInOrder(events) : events[selected] || [];
   const canExpandEvents = dayEvents.length > CALENDAR_EVENTS_VISIBLE_ROWS;
 
   const selectDay = (iso) => {
     setSelected(iso);
+    setSearch('');
     setShowAllEvents(false);
   };
 
   return (
     <Card padded>
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-          <CalendarCheck size={16} className="text-brand" />{' '}
-          {cursor.toLocaleString('default', { month: 'long', year: 'numeric' })}
+          <CalendarCheck size={16} className="text-brand" /> {monthLabel}
         </h3>
+        <div className="relative order-last w-full sm:order-none sm:ml-auto sm:w-80">
+          <Search
+            size={14}
+            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400"
+            aria-hidden
+          />
+          <input
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setShowAllEvents(false);
+            }}
+            placeholder="Bill no., bill book no., address, name"
+            aria-label={`Search ${monthLabel} by bill no., bill book no., address or name`}
+            className="input h-8 py-1 pl-8 pr-8 text-xs"
+          />
+          {searching ? (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
+              aria-label="Clear search"
+            >
+              <X size={14} />
+            </button>
+          ) : null}
+        </div>
         <div className="flex gap-1">
           <button
             onClick={() => shift(-1)}
@@ -1008,7 +1041,7 @@ const CalendarCard = () => {
           const pickupCount = evts.filter((e) => e.type === 'pickup').length;
           const returnCount = evts.filter((e) => e.type === 'return').length;
           const isToday = cell.iso === todayISO;
-          const isSelected = cell.iso === selected;
+          const isSelected = !searching && cell.iso === selected;
           return (
             <button
               key={cell.iso}
@@ -1056,7 +1089,8 @@ const CalendarCard = () => {
       <div className="mt-3 pt-3 border-t border-gray-100">
         <div className="flex items-center justify-between gap-2 mb-2">
           <div className="text-base font-semibold text-gray-700">
-            {formatDate(selected)} · {dayEvents.length} event{dayEvents.length === 1 ? '' : 's'}
+            {searching ? `Found in ${monthLabel}` : formatDate(selected)} · {dayEvents.length} event
+            {dayEvents.length === 1 ? '' : 's'}
           </div>
           {canExpandEvents ? (
             <button
@@ -1071,25 +1105,34 @@ const CalendarCard = () => {
         {isLoading ? (
           <Skeleton className="h-12 w-full" />
         ) : dayEvents.length === 0 ? (
-          <div className="text-sm text-gray-500">Nothing scheduled.</div>
+          <div className="text-sm text-gray-500">
+            {searching ? `No match in ${monthLabel}. Try another month.` : 'Nothing scheduled.'}
+          </div>
         ) : (
           <ul
             className={clsx('space-y-1', !showAllEvents && 'max-h-96 scroll-area')}
           >
             {dayEvents.map((e, i) => {
               const eventLabel = formatCalendarEventLabel(e);
+              const address = String(e.customer_address || '').trim();
               return (
               <li key={`${e.type}-${e.id}-${i}`}>
                 <button
                   type="button"
                   className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-gray-50"
                   onClick={() => e.id && navigate(`/booking/${e.id}`)}
-                  title={eventLabel}
+                  title={[eventLabel, address].filter(Boolean).join(' · ')}
                 >
                   <Dot color={EVT_COLOR[e.type] || 'bg-gray-400'} />
                   <span className="w-16 shrink-0 capitalize text-gray-600 sm:w-20">{e.type}</span>
-                  <span className="min-w-0 flex-1 truncate font-medium text-gray-800">
-                    {eventLabel}
+                  {searching ? (
+                    <span className="w-20 shrink-0 whitespace-nowrap text-xs tabular-nums text-gray-600">{formatDate(e.date)}</span>
+                  ) : null}
+                  <span className="grid min-w-0 flex-1 gap-x-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                    <span className="min-w-0 break-words font-medium text-gray-800">
+                      {eventLabel}
+                    </span>
+                    <span className="min-w-0 break-words text-gray-600">{address || '—'}</span>
                   </span>
                 </button>
               </li>
@@ -1349,14 +1392,14 @@ function parseMonthKey(monthKey) {
   return new Date(Number(match[1]), Number(match[2]) - 1, 1);
 }
 
-/** Booking no., customer, and address on one line for calendar day list. */
+/** Booking no., bill book no. and customer for the calendar day list. */
 function formatCalendarEventLabel(evt) {
   const parts = [];
   const orderNo = String(evt?.order_number || '').trim();
   if (orderNo) parts.push(orderNo);
+  const billBookNo = String(evt?.bill_book_no || '').trim();
+  if (billBookNo) parts.push(`Bill Book No. ${billBookNo}`);
   const name = String(evt?.customer_name || evt?.pickup_name || '').trim();
   if (name) parts.push(name);
-  const address = String(evt?.customer_address || '').trim();
-  if (address) parts.push(address);
   return parts.length ? parts.join(' · ') : '—';
 }

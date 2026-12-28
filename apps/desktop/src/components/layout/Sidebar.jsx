@@ -96,6 +96,7 @@ const TRANSACTION_CHILDREN = [
 const FINANCE_REPORT_CHILDREN = [
   { id: 'daily-cashbook', label: 'Daily cashbook', to: '/reports/daily-cashbook', module: MODULES.REPORTS },
   { id: 'product-performance', label: 'Product Performance', to: '/reports/product-performance', module: MODULES.REPORTS },
+  { id: 'booking-summary', label: 'Booking Summary', to: '/reports/booking-summary', module: MODULES.REPORTS },
   { id: 'pending-bills', label: 'Pending Bills Amounts', to: '/reports/pending-bills', module: MODULES.REPORTS },
   { id: 'income-expense', label: 'Income/Expense', to: '/reports/income-expense', module: MODULES.REPORTS },
   { id: 'account-ledger', label: 'Account Ledger', to: '/reports/account-ledger', module: MODULES.REPORTS },
@@ -135,6 +136,7 @@ const SIDEBAR_MENU_KEYS = {
   '/credit-notes': 'menu.credit_notes',
   '/reports/daily-cashbook': 'menu.daily_cashbook',
   '/reports/product-performance': 'menu.product_performance',
+  '/reports/booking-summary': 'menu.booking_summary',
   '/reports/pending-bills': 'menu.pending_bills',
   '/reports/income-expense': 'menu.income_expense',
   '/reports/account-ledger': 'menu.account_ledger',

@@ -1,5 +1,6 @@
 import {
   accountLedgerQuerySchema,
+  bookingSummaryQuerySchema,
   dailyCashbookLinesQuerySchema,
   dailyCashbookQuerySchema,
   cashReconciliationBodySchema,
@@ -27,6 +28,7 @@ import { getDailyCashbookAccountLines, getDailyCashbookReport } from './dailyCas
 import { createCashReconciliation, listCashReconciliations } from './cashReconciliationService.js';
 import { verifyShopAdminPassword } from '../../utils/shopAdmin.js';
 import { getIncomeExpenseReport } from './incomeExpenseService.js';
+import { getBookingSummary } from './bookingSummaryService.js';
 import { listPendingBills } from './pendingBillsService.js';
 import { getProductHistoryReport } from './productHistoryService.js';
 import { getProductPerformanceReport } from './productPerformanceService.js';
@@ -197,6 +199,12 @@ export default async function reportRoutes(fastify) {
     const range = resolveRange(query);
     const data = await getProductPerformanceReport(request.shopId, range, query);
     return { ok: true, data };
+  });
+
+  /** Booking total, received, pending, cancelled and discount for a period. */
+  fastify.get('/booking-summary', async (request) => {
+    const query = validate(bookingSummaryQuerySchema, request.query || {});
+    return { ok: true, data: await getBookingSummary(request.shopId, query) };
   });
 
   /** Orders returned (or closed) with balance still due — Finance Report. */

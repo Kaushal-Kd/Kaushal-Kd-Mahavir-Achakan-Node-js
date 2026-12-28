@@ -13,6 +13,7 @@ import {
   normalizeBookingTime,
   normalizeProductStageFlagsFromParsed,
   normalizeTime12,
+  parseGlobalSearchFields,
   parseStageFlagsJson,
   round2,
   syncAccessoryStageFlagsForGivenStatusChange,
@@ -608,25 +609,41 @@ const ORDER_LIST_SEARCH_FIELDS = [
   'o.contact_address',
 ];
 
-/** @param {import('knex').Knex.QueryBuilder} qb @param {string} search */
-function applyOrderListSearch(qb, search) {
+const ORDER_SEARCH_COLUMNS_BY_FIELD = {
+  bill_no: ['o.order_number'],
+  name: ['o.reference_name', 'o.pickup_name', 'c.name'],
+  mobile: ['o.pickup_number', 'o.contact_phone1', 'c.phone1', 'c.phone2', 'c.whatsapp'],
+  address: ['c.address', 'o.contact_address'],
+  bill_book_no: ['o.bill_book_no'],
+};
+
+/**
+ * @param {import('knex').Knex.QueryBuilder} qb
+ * @param {string} search
+ * @param {string} [searchIn] comma-separated GLOBAL_SEARCH_FIELDS keys; empty searches everything
+ */
+export function applyOrderListSearch(qb, search, searchIn) {
   const term = String(search || '').trim();
   if (!term) return;
   const like = `%${term}%`;
+  const fields = parseGlobalSearchFields(searchIn);
+  const columns = fields.length
+    ? fields.flatMap((field) => ORDER_SEARCH_COLUMNS_BY_FIELD[field] || [])
+    : ORDER_LIST_SEARCH_FIELDS;
   qb.where((b) => {
-    for (const f of ORDER_LIST_SEARCH_FIELDS) {
+    for (const f of columns) {
       b.orWhere(f, 'like', like);
     }
+    if (fields.length && !fields.includes('product_code')) return;
     b.orWhereExists(function existsProductSearch() {
       this.select(knex.raw('1'))
         .from('order_items as oi_search')
         .leftJoin('products as p_search', 'p_search.id', 'oi_search.product_id')
         .whereRaw('oi_search.order_id = o.id')
         .where((w) => {
-          w.where('oi_search.name_snapshot', 'like', like)
-            .orWhere('oi_search.code_snapshot', 'like', like)
-            .orWhere('p_search.name', 'like', like)
-            .orWhere('p_search.code', 'like', like);
+          w.where('oi_search.code_snapshot', 'like', like).orWhere('p_search.code', 'like', like);
+          if (fields.length) return;
+          w.orWhere('oi_search.name_snapshot', 'like', like).orWhere('p_search.name', 'like', like);
         });
     });
   });
@@ -760,7 +777,7 @@ export async function listOrders(shopId, query) {
     );
   }
 
-  applyOrderListSearch(qb, query.search);
+  applyOrderListSearch(qb, query.search, query.search_in);
 
   applyPendingDamageFirstSort(qb);
 

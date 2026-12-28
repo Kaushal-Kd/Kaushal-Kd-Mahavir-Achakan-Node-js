@@ -118,6 +118,12 @@ export const MENU_PERMISSION_TARGETS = Object.freeze([
   { key: 'menu.credit_notes', label: 'Transaction / Credit Notes', parent: MODULES.CREDIT_NOTES },
   { key: 'menu.daily_cashbook', label: 'Finance Report / Daily Cashbook', parent: MODULES.REPORTS },
   { key: 'menu.product_performance', label: 'Finance Report / Product Performance', parent: MODULES.REPORTS },
+  {
+    key: 'menu.booking_summary',
+    label: 'Finance Report / Booking Summary',
+    parent: MODULES.REPORTS,
+    adminOnlyUntilTicked: true,
+  },
   { key: 'menu.pending_bills', label: 'Finance Report / Pending Bills Amounts', parent: MODULES.REPORTS },
   {
     key: 'menu.income_report',
@@ -211,6 +217,25 @@ export function sensitivePermissionDefault(key) {
   return target ? target.defaultAllowed !== false : true;
 }
 
+/**
+ * Permissions saved on a user before a sensitive key existed do not mention it. When the role hides
+ * that data, the user must not see it either. Access is only ever narrowed here, never added.
+ * @param {object|null} userPermissions the user's own saved permissions
+ * @param {object|null} rolePermissions the role's permissions for the same shop
+ */
+export function withRoleSensitiveLimits(userPermissions, rolePermissions) {
+  if (!userPermissions || typeof userPermissions !== 'object') return userPermissions;
+  const out = { ...userPermissions };
+  for (const key of SENSITIVE_PERMISSION_KEYS) {
+    const own = out[key];
+    const configured = own && typeof own === 'object' && ACTIONS.VIEW in own;
+    if (!configured && rolePermissions?.[key]?.[ACTIONS.VIEW] === false) {
+      out[key] = { ...own, [ACTIONS.VIEW]: false };
+    }
+  }
+  return out;
+}
+
 export const FINANCE_TOTALS_PERMISSION_KEY = 'sensitive.finance_totals';
 
 export const ALL_PERMISSION_MODULES = Object.freeze([
@@ -223,6 +248,7 @@ const VIEW_ONLY_SCREENS = new Set([
   'menu.dashboard',
   'menu.check_availability',
   'menu.products_available',
+  'menu.booking_summary',
 ]);
 const REPORT_SCREENS = new Set([
   'menu.item_to_collect',
@@ -487,7 +513,8 @@ export function hasPermission(user, moduleName, action) {
   const modulePerms =
     perms[moduleName] ||
     (target?.legacy ? perms[target.legacy] : null) ||
-    (target ? perms[target.parent] : null);
+    // A screen of shop totals never opens just because Reports is allowed.
+    (target && !target.adminOnlyUntilTicked ? perms[target.parent] : null);
   if (!modulePerms) return false;
   return modulePerms[action] === true;
 }

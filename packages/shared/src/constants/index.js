@@ -8,3 +8,4 @@ export * from './indianStates.js';
 export * from './appSettingsRegistry.js';
 export * from './whatsappMessageRegistry.js';
 export * from './systemLogModules.js';
+export * from './globalSearch.js';

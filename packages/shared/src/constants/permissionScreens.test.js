@@ -6,6 +6,7 @@ import {
   MENU_PERMISSION_TARGETS,
   canSeeFinanceTotals,
   hasPermission,
+  withRoleSensitiveLimits,
   incomeExpenseReportSides,
   permissionActionsForScreen,
   permissionScreenGroups,
@@ -92,4 +93,29 @@ test('managers see finance totals only when the permission is ticked', () => {
     false
   );
   assert.equal(hasPermission(manager({}), 'sensitive.dashboard_earning', ACTIONS.VIEW), true);
+});
+
+test('a user with older saved permissions cannot see what the role hides', () => {
+  const EARNING = 'sensitive.dashboard_earning';
+  const TOTALS = 'sensitive.finance_totals';
+  const role = { [EARNING]: { view: false }, [TOTALS]: { view: true } };
+  const see = (own, key) =>
+    hasPermission({ role: 'manager', permissions: withRoleSensitiveLimits(own, role) }, key, ACTIONS.VIEW);
+
+  assert.equal(see({ booking: { view: true } }, EARNING), false);
+  assert.equal(see({ booking: { view: true } }, 'booking'), true);
+  assert.equal(see({ [EARNING]: { view: true } }, EARNING), true, "the user's own tick wins");
+  assert.equal(see({ booking: { view: true } }, TOTALS), false, 'the role never adds access here');
+  assert.equal(withRoleSensitiveLimits(null, role), null);
+});
+
+test('booking summary stays with admins until it is ticked', () => {
+  const can = (role, permissions) => hasPermission({ role, permissions }, 'menu.booking_summary', ACTIONS.VIEW);
+  assert.equal(can('shop_admin', {}), true);
+  assert.equal(can('manager', { reports: { view: true } }), false);
+  assert.equal(can('manager', { reports: { view: true }, 'menu.booking_summary': { view: true } }), true);
+  assert.equal(
+    hasPermission({ role: 'manager', permissions: { reports: { view: true } } }, 'menu.pending_bills', ACTIONS.VIEW),
+    true
+  );
 });

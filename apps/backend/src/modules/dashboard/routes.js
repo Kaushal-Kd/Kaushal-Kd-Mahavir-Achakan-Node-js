@@ -158,9 +158,10 @@ export default async function dashboardRoutes(fastify) {
         .select(
           'o.id',
           'o.order_number',
+          'o.bill_book_no',
           'o.pickup_name',
           knex.raw('c.name as customer_name'),
-          knex.raw('c.address as customer_address'),
+          knex.raw(CALENDAR_ADDRESS_SQL),
           knex.raw('o.booking_date as date'),
           'o.total_amount'
         ),
@@ -169,9 +170,10 @@ export default async function dashboardRoutes(fastify) {
         .select(
           'o.id',
           'o.order_number',
+          'o.bill_book_no',
           'o.pickup_name',
           knex.raw('c.name as customer_name'),
-          knex.raw('c.address as customer_address'),
+          knex.raw(CALENDAR_ADDRESS_SQL),
           knex.raw('o.pickup_date as date')
         ),
       calendarOrdersQuery(shopId)
@@ -179,9 +181,10 @@ export default async function dashboardRoutes(fastify) {
         .select(
           'o.id',
           'o.order_number',
+          'o.bill_book_no',
           'o.pickup_name',
           knex.raw('c.name as customer_name'),
-          knex.raw('c.address as customer_address'),
+          knex.raw(CALENDAR_ADDRESS_SQL),
           knex.raw('o.return_date as date')
         ),
     ]);
@@ -442,6 +445,10 @@ function resolveMonthRange({ from, to, month }) {
   const last = new Date(base.getFullYear(), base.getMonth() + 1, 0);
   return { from: toISO(first), to: toISO(last) };
 }
+
+/** The address typed on the bill, or the customer's saved one when the bill has none. */
+const CALENDAR_ADDRESS_SQL =
+  "COALESCE(NULLIF(TRIM(o.contact_address), ''), c.address) as customer_address";
 
 /** Orders joined to customer for dashboard calendar event labels. */
 function calendarOrdersQuery(shopId) {

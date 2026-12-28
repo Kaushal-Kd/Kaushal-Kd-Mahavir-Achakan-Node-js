@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 
+import { withRoleSensitiveLimits } from '@wrs/shared';
 import { v4 as uuid } from 'uuid';
 
 import { env } from '../../config/env.js';
@@ -86,12 +87,15 @@ export async function getUserShops(userId, role) {
     .orderBy('shops.shop_name');
   const { getPermissionsForRole } = await import('../roles/service.js');
   return Promise.all(
-    rows.map(async (row) => ({
-      ...row,
-      shop_permissions: row.shop_permissions_overridden
-        ? parseJson(row.shop_permissions)
-        : await getPermissionsForRole(role, row.id),
-    }))
+    rows.map(async (row) => {
+      const rolePerms = await getPermissionsForRole(role, row.id);
+      return {
+        ...row,
+        shop_permissions: row.shop_permissions_overridden
+          ? withRoleSensitiveLimits(parseJson(row.shop_permissions), rolePerms)
+          : rolePerms,
+      };
+    })
   );
 }
 

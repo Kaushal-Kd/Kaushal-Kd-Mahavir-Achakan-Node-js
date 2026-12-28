@@ -39,6 +39,7 @@ const API_PREFIX_MODULES = [
   // Report screens are checked per sidebar screen (menu key falls back to Reports when unset).
   ['/api/reports/daily-cashbook', 'menu.daily_cashbook'],
   ['/api/reports/product-performance', 'menu.product_performance'],
+  ['/api/reports/booking-summary', 'menu.booking_summary'],
   ['/api/reports/pending-bills', 'menu.pending_bills'],
   ['/api/reports/bill-book-numbers', 'menu.delivery'],
   ['/api/reports/income-expense', 'menu.income_expense'],

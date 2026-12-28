@@ -108,6 +108,7 @@ const MENU_ROUTE_RULES = [
   { test: (p) => p.startsWith('/credit-notes'), key: 'menu.credit_notes' },
   { test: (p) => p.startsWith('/reports/daily-cashbook'), key: 'menu.daily_cashbook' },
   { test: (p) => p.startsWith('/reports/product-performance'), key: 'menu.product_performance' },
+  { test: (p) => p.startsWith('/reports/booking-summary'), key: 'menu.booking_summary' },
   { test: (p) => p.startsWith('/reports/pending-bills'), key: 'menu.pending_bills' },
   { test: (p) => p.startsWith('/reports/income-expense'), key: 'menu.income_expense' },
   { test: (p) => p.startsWith('/reports/account-ledger'), key: 'menu.account_ledger' },

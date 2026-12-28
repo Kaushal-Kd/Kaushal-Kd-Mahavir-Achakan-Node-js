@@ -3,6 +3,7 @@ import {
   accessoryRentableQty,
   buildSaleNumber,
   formatAccessoryQtyExceededMessage,
+  parseGlobalSearchFields,
   sqlInclusiveDateTimeRange,
 } from '@wrs/shared';
 import { v4 as uuid } from 'uuid';
@@ -227,28 +228,36 @@ function buildBaseQuery(shopId) {
     );
 }
 
-function applySalesListSearch(qb, search) {
+const SALE_SEARCH_COLUMN_BY_FIELD = {
+  bill_no: 's.sale_number',
+  name: 's.customer_name',
+  mobile: 's.contact_no',
+  address: 's.address',
+  bill_book_no: 's.bill_book_no',
+};
+
+/** `searchIn`: comma-separated GLOBAL_SEARCH_FIELDS keys; empty searches everything. */
+export function applySalesListSearch(qb, search, searchIn) {
   const term = String(search || '').trim();
   if (!term) return qb;
   const like = `%${term}%`;
+  const fields = parseGlobalSearchFields(searchIn);
   qb.andWhere((b) => {
-    b.where('s.customer_name', 'like', like)
-      .orWhere('s.contact_no', 'like', like)
-      .orWhere('s.address', 'like', like)
-      .orWhere('s.sale_number', 'like', like)
-      .orWhere('s.bill_book_no', 'like', like)
-      .orWhereExists(function saleItemProductMatch() {
-        this.select(knex.raw('1'))
-          .from('sale_items as si')
-          .leftJoin('products as p', 'p.id', 'si.product_id')
-          .whereRaw('si.sale_id = s.id')
-          .where((sub) => {
-            sub
-              .where('si.name_snapshot', 'like', like)
-              .orWhere('p.code', 'like', like)
-              .orWhere('p.name', 'like', like);
-          });
-      });
+    for (const [field, column] of Object.entries(SALE_SEARCH_COLUMN_BY_FIELD)) {
+      if (!fields.length || fields.includes(field)) b.orWhere(column, 'like', like);
+    }
+    if (fields.length && !fields.includes('product_code')) return;
+    b.orWhereExists(function saleItemProductMatch() {
+      this.select(knex.raw('1'))
+        .from('sale_items as si')
+        .leftJoin('products as p', 'p.id', 'si.product_id')
+        .whereRaw('si.sale_id = s.id')
+        .where((sub) => {
+          sub.where('p.code', 'like', like);
+          if (fields.length) return;
+          sub.orWhere('si.name_snapshot', 'like', like).orWhere('p.name', 'like', like);
+        });
+    });
   });
   return qb;
 }
@@ -298,7 +307,7 @@ export async function listSales(shopId, query) {
     qb.andWhereRaw('s.total_amount > s.advance');
   }
 
-  applySalesListSearch(qb, query.search);
+  applySalesListSearch(qb, query.search, query.search_in);
 
   const result = await paginate(qb, {
     page: query.page,

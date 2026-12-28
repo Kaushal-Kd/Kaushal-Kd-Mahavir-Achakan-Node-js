@@ -3,6 +3,7 @@ import {
   loginModeSchema,
   salesmanCommissionSchema,
   updateUserSchema,
+  withRoleSensitiveLimits,
 } from '@wrs/shared';
 import { v4 as uuid } from 'uuid';
 
@@ -15,7 +16,11 @@ import { hashPassword } from '../../utils/password.js';
 import { validate } from '../../utils/validate.js';
 
 import { revokeAllRefreshTokens, sanitizeUser } from '../auth/service.js';
-import { getPermissionsForRole, parseStoredPermissions } from '../roles/service.js';
+import {
+  getEffectivePermissionsByRole,
+  getPermissionsForRole,
+  parseStoredPermissions,
+} from '../roles/service.js';
 import { shopEmailService } from '../shop-email/service.js';
 import { assessLoginReadiness } from './loginReadiness.js';
 
@@ -258,6 +263,7 @@ export default async function userRoutes(fastify) {
       });
       shopsByUser.set(r.user_id, prev);
     }
+    const rolePermissions = shopId ? await getEffectivePermissionsByRole(shopId) : {};
     result.data = result.data.map((row) => {
       const clean = sanitizeUser(row);
       const shops = shopsByUser.get(row.id) || [];
@@ -269,7 +275,8 @@ export default async function userRoutes(fastify) {
         shop_names: shops.map((s) => s.name),
         ...shopMembershipForUserRow(selectedShop),
         permissions: shopId
-          ? selectedShop?.permissions || clean.permissions
+          ? withRoleSensitiveLimits(selectedShop?.permissions, rolePermissions[row.role]) ||
+            clean.permissions
           : clean.permissions,
         permissions_overridden: shopId
           ? Boolean(selectedShop?.permissions_overridden)
@@ -314,7 +321,10 @@ export default async function userRoutes(fastify) {
         ...sanitizeUser(row),
         shop_ids: shopRows.map((shop) => shop.shop_id),
         ...serializeCommissionMembership(selectedShop, categoryRates),
-        permissions: parseStoredPermissions(selectedShop?.permissions),
+        permissions: withRoleSensitiveLimits(
+          parseStoredPermissions(selectedShop?.permissions),
+          selectedShop ? await getPermissionsForRole(row.role, selectedShopId) : null
+        ),
         permissions_overridden: Boolean(selectedShop?.permissions_overridden),
       },
     };
@@ -638,7 +648,10 @@ export default async function userRoutes(fastify) {
         ok: true,
         data: {
           ...sanitizeUser(after),
-          permissions: parseStoredPermissions(afterMembership?.permissions),
+          permissions: withRoleSensitiveLimits(
+            parseStoredPermissions(afterMembership?.permissions),
+            await getPermissionsForRole(after.role, request.shopId)
+          ),
           permissions_overridden: Boolean(afterMembership?.permissions_overridden),
         },
       };
