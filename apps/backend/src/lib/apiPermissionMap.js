@@ -81,13 +81,25 @@ const LOOKUP_GRANTS = [
   ['/api/credit-notes/balance-by-phones', [MODULES.BOOKING]],
 ];
 
-/** Writes a billing permission already implies: [method, path, module, action]. */
+/** Screens other than Products whose forms attach photos (product note, custom order, expense bill…). */
+const PHOTO_MODULES = [
+  ...BILLING_AND_STOCK,
+  MODULES.CUSTOMERS,
+  MODULES.EXPENSES,
+  MODULES.ACCESSORIES,
+];
+
+/** Writes a permission already implies: [method, path, module, action]. */
 const WRITE_GRANTS = [
   // The booking form creates a walk-in customer inline.
   ['POST', '/api/customers/quick-availability', MODULES.BOOKING, ACTIONS.CREATE],
   ['POST', '/api/customers/quick-availability', MODULES.SALES, ACTIONS.CREATE],
   // Booking Edit already takes money through delivery/return settlement.
   ['POST', '/api/payments', MODULES.BOOKING, ACTIONS.EDIT],
+  // Uploading only stores a new file; saving it on a record still needs that record's permission.
+  ...PHOTO_MODULES.flatMap((mod) =>
+    [ACTIONS.CREATE, ACTIONS.EDIT].map((action) => ['POST', '/api/uploads/signed-url', mod, action])
+  ),
 ];
 
 /**

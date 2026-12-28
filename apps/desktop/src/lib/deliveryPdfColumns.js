@@ -1,6 +1,7 @@
 import { earliestNextBookingPickupIsoFromAlerts, formatDate, formatOrderTime } from '@wrs/shared';
 
-import { DELIVERY_PDF_EXPORT_COLUMNS } from './crmListPdfExportColumns.js';
+import { DELIVERY_PDF_EXPORT_COLUMNS, withoutProductNotes } from './crmListPdfExportColumns.js';
+import { formatDeliveryProductNotesForPdf } from './deliveryProductNotes.js';
 import { formatOrderBookingDateTime } from './listTimestampColumns.js';
 
 const PDF_BY_KEY = new Map(DELIVERY_PDF_EXPORT_COLUMNS.map((col) => [col.key, col]));
@@ -35,6 +36,7 @@ const text = (value) => {
 const PLAIN_PDF_COLUMNS = {
   reference_name: { width: 18, get: (r) => text(r.reference_name) },
   customer_whatsapp: { width: 20, get: (r) => text(r.customer_whatsapp) },
+  product_notes: { width: 34, get: (r) => text(formatDeliveryProductNotesForPdf(r)) },
   delivery_remark: { width: 22, get: (r) => text(r.delivery_remark) },
   delivery_time: { width: 14, get: (r) => text(formatOrderTime(r.delivery_time)) },
   return_time: { width: 14, get: (r) => text(formatOrderTime(r.return_time)) },
@@ -96,13 +98,17 @@ export function fitDeliveryPdfColumnWidths(columns, pageWidthMm) {
 export function buildDeliveryPdfColumnsFromView(visibleColumns) {
   const out = [];
   const used = new Set();
+  const notesHaveColumn = (visibleColumns || []).some((col) => col?.key === 'product_notes');
   for (const col of visibleColumns || []) {
     if (!col?.key || SCREEN_ONLY.has(col.key)) continue;
     const pdfKey = VIEW_TO_PDF_KEY[col.key];
     if (pdfKey) {
       if (used.has(pdfKey)) continue;
       used.add(pdfKey);
-      out.push({ ...PDF_BY_KEY.get(pdfKey) });
+      const column = PDF_BY_KEY.get(pdfKey);
+      out.push(
+        pdfKey === 'line_details' && notesHaveColumn ? withoutProductNotes(column) : { ...column }
+      );
       continue;
     }
     const plain = PLAIN_PDF_COLUMNS[col.key];

@@ -1,6 +1,7 @@
 import PropTypes from 'prop-types';
 
 import { LineNotesContent } from '../booking/LineNotesCell.jsx';
+import { deliveryProductNotes } from '../../lib/deliveryProductNotes.js';
 import {
   accessoryRemarksPartsFromRow,
   formatItemStageAllNotes,
@@ -134,4 +135,27 @@ export function itemStageAllNotesPlainText(row) {
 /** @param {object} row */
 export function itemStageProductNotesPlainText(row) {
   return formatItemStageProductRemarks(row);
+}
+
+export function buildDeliveryProductNotesColumn() {
+  return {
+    key: 'product_notes',
+    columnPickerLabel: 'Product notes',
+    header: 'Product notes',
+    className: 'text-xs align-top whitespace-normal min-w-[8rem] max-w-[14rem]',
+    render: (r) => {
+      const notes = deliveryProductNotes(r);
+      if (!notes.length) return <span className="text-gray-400">—</span>;
+      return (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          {notes.map((line, i) => (
+            <div key={`${line.code}-${i}`} className="min-w-0">
+              {line.code ? <div className="text-[10px] text-gray-500">{line.code}</div> : null}
+              <LineNotesContent notes={line.note} noteImage={line.image} compact clampText />
+            </div>
+          ))}
+        </div>
+      );
+    },
+  };
 }

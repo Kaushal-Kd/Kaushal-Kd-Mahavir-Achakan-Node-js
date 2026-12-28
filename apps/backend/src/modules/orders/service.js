@@ -649,6 +649,34 @@ export function applyOrderListSearch(qb, search, searchIn) {
   });
 }
 
+/** Adds `product_notes`: the products of each booking that have a written or photo note. */
+async function attachProductNotesToOrders(rows) {
+  const notes = await knex('order_items as oi')
+    .leftJoin('products as p', 'p.id', 'oi.product_id')
+    .whereIn(
+      'oi.order_id',
+      rows.map((row) => row.id)
+    )
+    .where((b) => {
+      b.whereRaw("TRIM(COALESCE(oi.tailor_notes, '')) <> ''").orWhereRaw(
+        "TRIM(COALESCE(oi.tailor_note_image, '')) <> ''"
+      );
+    })
+    .select(
+      'oi.order_id',
+      'oi.tailor_notes',
+      'oi.tailor_note_image',
+      knex.raw('COALESCE(oi.code_snapshot, p.code) as code')
+    )
+    .orderBy(['oi.display_order', 'oi.created_at']);
+  const byOrder = new Map();
+  for (const { order_id: orderId, ...note } of notes) {
+    if (!byOrder.has(orderId)) byOrder.set(orderId, []);
+    byOrder.get(orderId).push(note);
+  }
+  for (const row of rows) row.product_notes = byOrder.get(row.id) || [];
+}
+
 export async function listOrders(shopId, query) {
   const qb = knex('orders as o')
     .leftJoin('customers as c', 'c.id', 'o.customer_id')
@@ -810,6 +838,9 @@ export async function listOrders(shopId, query) {
     if (query.with_audit_summary === true) {
       enrichments.push(attachAuditSummaryToOrders(shopId, result.data));
     }
+    if (query.with_product_notes === '1' || query.with_product_notes === 1) {
+      enrichments.push(attachProductNotesToOrders(result.data));
+    }
     await Promise.all(enrichments);
     if (query.with_items === true || query.with_items === '1' || query.with_items === 1) {
       const orderIds = result.data.map((r) => r.id).filter(Boolean);
@@ -831,6 +862,7 @@ export async function listOrders(shopId, query) {
             'oi.delivered_at',
             'oi.received_at',
             'oi.tailor_notes',
+            'oi.tailor_note_image',
             knex.raw('COALESCE(oi.code_snapshot, p.code) as code_snapshot'),
             'p.main_image as main_image',
             'p.notes as product_catalog_notes'

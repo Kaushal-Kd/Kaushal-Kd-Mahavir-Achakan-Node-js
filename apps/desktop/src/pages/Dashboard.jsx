@@ -68,8 +68,8 @@ import {
 import { toast, useUIStore } from '../stores/uiStore.js';
 
 const CART_DRAFT_KIND = 'availability_cart';
-/** Rows the calendar day list shows before it starts scrolling (max-h-96 ≈ 12 rows). */
-const CALENDAR_EVENTS_VISIBLE_ROWS = 12;
+/** Rows the calendar day list shows before it starts scrolling (max-h-96 fits 6 rows). */
+const CALENDAR_EVENTS_VISIBLE_ROWS = 6;
 /** Placeholder shown in place of booking earnings while they are hidden. */
 const MASKED_EARNING = '₹••••••';
 const EMPTY_EARNINGS_VISIBILITY = Object.freeze({});
@@ -1109,36 +1109,56 @@ const CalendarCard = () => {
             {searching ? `No match in ${monthLabel}. Try another month.` : 'Nothing scheduled.'}
           </div>
         ) : (
-          <ul
-            className={clsx('space-y-1', !showAllEvents && 'max-h-96 scroll-area')}
+          <div
+            className={clsx(
+              'overflow-x-auto rounded-md border border-gray-200',
+              !showAllEvents && 'max-h-96 scroll-area'
+            )}
           >
-            {dayEvents.map((e, i) => {
-              const eventLabel = formatCalendarEventLabel(e);
-              const address = String(e.customer_address || '').trim();
-              return (
-              <li key={`${e.type}-${e.id}-${i}`}>
-                <button
-                  type="button"
-                  className="flex w-full min-w-0 items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-gray-50"
-                  onClick={() => e.id && navigate(`/booking/${e.id}`)}
-                  title={[eventLabel, address].filter(Boolean).join(' · ')}
-                >
-                  <Dot color={EVT_COLOR[e.type] || 'bg-gray-400'} />
-                  <span className="w-16 shrink-0 capitalize text-gray-600 sm:w-20">{e.type}</span>
-                  {searching ? (
-                    <span className="w-20 shrink-0 whitespace-nowrap text-xs tabular-nums text-gray-600">{formatDate(e.date)}</span>
-                  ) : null}
-                  <span className="grid min-w-0 flex-1 gap-x-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-                    <span className="min-w-0 break-words font-medium text-gray-800">
-                      {eventLabel}
-                    </span>
-                    <span className="min-w-0 break-words text-gray-600">{address || '—'}</span>
-                  </span>
-                </button>
-              </li>
-            );
-            })}
-          </ul>
+            <table className="table min-w-[640px] text-sm">
+              <thead>
+                <tr>
+                  <th className="w-28 text-left">Type</th>
+                  {searching ? <th className="w-28 text-left">Date</th> : null}
+                  <th className="w-28 text-left">Bill No.</th>
+                  <th className="w-32 text-left">Bill Book No.</th>
+                  <th className="text-left">Name</th>
+                  <th className="text-left">Address</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dayEvents.map((e, i) => (
+                  <tr
+                    key={`${e.type}-${e.id}-${i}`}
+                    className="cursor-pointer hover:bg-gray-50"
+                    onClick={() => e.id && navigate(`/booking/${e.id}`)}
+                  >
+                    <td className="whitespace-nowrap">
+                      <span className="inline-flex items-center gap-2 capitalize text-gray-600">
+                        <Dot color={EVT_COLOR[e.type] || 'bg-gray-400'} />
+                        {e.type}
+                      </span>
+                    </td>
+                    {searching ? (
+                      <td className="whitespace-nowrap tabular-nums">{formatDate(e.date)}</td>
+                    ) : null}
+                    <td className="whitespace-nowrap">
+                      <button type="button" className="font-medium text-brand hover:underline">
+                        {e.order_number || '—'}
+                      </button>
+                    </td>
+                    <td className="tabular-nums">{String(e.bill_book_no || '').trim() || '—'}</td>
+                    <td className="break-words font-medium text-gray-800">
+                      {String(e.customer_name || e.pickup_name || '').trim() || '—'}
+                    </td>
+                    <td className="break-words text-gray-600">
+                      {String(e.customer_address || '').trim() || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </Card>
@@ -1390,16 +1410,4 @@ function parseMonthKey(monthKey) {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   }
   return new Date(Number(match[1]), Number(match[2]) - 1, 1);
-}
-
-/** Booking no., bill book no. and customer for the calendar day list. */
-function formatCalendarEventLabel(evt) {
-  const parts = [];
-  const orderNo = String(evt?.order_number || '').trim();
-  if (orderNo) parts.push(orderNo);
-  const billBookNo = String(evt?.bill_book_no || '').trim();
-  if (billBookNo) parts.push(`Bill Book No. ${billBookNo}`);
-  const name = String(evt?.customer_name || evt?.pickup_name || '').trim();
-  if (name) parts.push(name);
-  return parts.length ? parts.join(' · ') : '—';
 }

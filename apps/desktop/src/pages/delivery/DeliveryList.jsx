@@ -33,6 +33,7 @@ import BookingLogsModal from '../../components/booking/BookingLogsModal.jsx';
 import HandoverTimesModal from '../../components/booking/HandoverTimesModal.jsx';
 import CompactOrderFilters from '../../components/list/CompactOrderFilters.jsx';
 import BillBookPrintModal from '../../components/reports/BillBookPrintModal.jsx';
+import { buildDeliveryProductNotesColumn } from '../../components/reports/ItemStageNotesColumns.jsx';
 import ListPdfToolbarButtons from '../../components/reports/ListPdfToolbarButtons.jsx';
 import Badge from '../../components/ui/Badge.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -236,6 +237,7 @@ const DeliveryList = () => {
       page,
       per_page: perPage,
       lean: 1,
+      with_product_notes: 1,
       sort: buildOrdersListSortParam(sortBy, 'pickup_date'),
       sort_by: sortBy,
       ...(search ? { search } : {}),
@@ -506,6 +508,7 @@ const DeliveryList = () => {
     },
     buildProductQtyColumn(),
     buildAccessoryQtyColumn(),
+    buildDeliveryProductNotesColumn(),
     buildBookingDateTimeColumn(),
     {
       key: 'pickup_date',

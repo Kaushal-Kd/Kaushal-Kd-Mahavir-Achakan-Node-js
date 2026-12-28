@@ -93,3 +93,16 @@ test('booking edit can record a payment; a user with no billing permission gets 
   const none = { role: 'salesman', permissions: { laundry: { view: true } } };
   assert.equal(isCoveredByBillingPermission(none, '/api/products', 'GET'), false);
 });
+
+test('staff who can edit bookings can attach a photo without Products access', () => {
+  const can = (permissions, path, method) =>
+    isCoveredByBillingPermission({ role: 'salesman', permissions }, path, method);
+  const upload = '/api/uploads/signed-url';
+  assert.equal(can({ booking: { edit: true } }, upload, 'POST'), true);
+  assert.equal(can({ booking: { create: true } }, upload, 'POST'), true);
+  assert.equal(can({ expenses: { create: true } }, upload, 'POST'), true);
+  assert.equal(can({ booking: { view: true } }, upload, 'POST'), false, 'view only');
+  assert.equal(can({ reports: { create: true } }, upload, 'POST'), false);
+  assert.equal(can({ booking: { edit: true } }, '/api/uploads', 'DELETE'), false);
+  assert.equal(can({ booking: { edit: true } }, '/api/products', 'POST'), false);
+});

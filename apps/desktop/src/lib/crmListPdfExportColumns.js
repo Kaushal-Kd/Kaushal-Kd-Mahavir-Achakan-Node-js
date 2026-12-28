@@ -191,9 +191,10 @@ export function formatPdfSecurityReference(row) {
 /**
  * Product & accessory lines from a delivery/order row (order-level or product-wise).
  * @param {object} row
+ * @param {{ withNotes?: boolean }} [options] withNotes false when notes print in their own column
  * @returns {import('../utils/pdfRichText.js').PdfRichLine[]}
  */
-export function buildDeliveryPdfLineDetailsRichLines(row) {
+export function buildDeliveryPdfLineDetailsRichLines(row, { withNotes = true } = {}) {
   const accessories = Array.isArray(row?.accessories) ? row.accessories : [];
   /** @type {import('../utils/pdfRichText.js').PdfRichLine[]} */
   const lines = [];
@@ -202,7 +203,7 @@ export function buildDeliveryPdfLineDetailsRichLines(row) {
     lines.push(
       productHeading(row.product_code, row.product_name, row.product_qty, row.product_type, 1)
     );
-    pushProductNote(lines, row.tailor_notes);
+    if (withNotes) pushProductNote(lines, row.tailor_notes);
     const itemId = String(row.product_item_id || '');
     for (const acc of accessories) {
       if (itemId && String(acc?.order_item_id || '') !== itemId) continue;
@@ -222,7 +223,7 @@ export function buildDeliveryPdfLineDetailsRichLines(row) {
         items.length > 1 ? index + 1 : 1
       )
     );
-    pushProductNote(lines, item.tailor_notes);
+    if (withNotes) pushProductNote(lines, item.tailor_notes);
     const itemId = String(item.id || '');
     for (const acc of accessories) {
       if (!itemId || String(acc?.order_item_id || '') !== itemId) continue;
@@ -240,6 +241,11 @@ export function buildDeliveryPdfLineDetailsRichLines(row) {
 
 export function formatDeliveryPdfLineDetails(row) {
   return richLinesToPlain(buildDeliveryPdfLineDetailsRichLines(row));
+}
+
+export function withoutProductNotes(lineDetailsColumn) {
+  const richGet = (row) => buildDeliveryPdfLineDetailsRichLines(row, { withNotes: false });
+  return { ...lineDetailsColumn, richGet, get: (row) => richLinesToPlain(richGet(row)) };
 }
 
 /**
