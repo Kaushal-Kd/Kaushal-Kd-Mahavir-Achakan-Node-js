@@ -84,3 +84,42 @@ test('addPdfPageNumbers uses the final page count', () => {
   assert.match(output, /Page 1 of 2/);
   assert.match(output, /Page 2 of 2/);
 });
+
+test('only labels stay bold when a tall row continues on the next page', () => {
+  const lines = Array.from({ length: 90 }, (_, i) => ({
+    segments: [
+      { text: `Label${i}: `, bold: true },
+      { text: `value${i}`, bold: false },
+    ],
+  }));
+  const doc = buildTablePdfDoc(
+    [{ key: 'bill', width: 20 }, { key: 'details', width: 120, richGet: () => lines }],
+    [{ bill: 'K-0370' }]
+  );
+  assert.ok(doc.getNumberOfPages() > 1);
+  assert.doesNotMatch(doc.internal.pages[2].join('\n'), /Label\d+: value/, 'one all-bold line');
+  const fontOf = {};
+  for (let page = 1; page <= doc.getNumberOfPages(); page += 1) {
+    let font = '';
+    for (const op of doc.internal.pages[page].join('\n').split('\n')) {
+      font = op.match(/^\/(F\d+) /)?.[1] || font;
+      const shown = op.match(/\((Label|value)(\d+)/);
+      if (shown) (fontOf[shown[1]] ||= new Set()).add(font);
+    }
+  }
+  assert.equal(fontOf.Label.size, 1);
+  assert.equal(fontOf.value.size, 1);
+  assert.notDeepEqual([...fontOf.Label], [...fontOf.value]);
+});
+
+test('Gujarati in a cell is not written with the Latin font', () => {
+  const doc = buildTablePdfDoc(
+    [{ key: 'address', width: 40 }],
+    [{ address: 'KHAKHADABELA[ખાખાડાબેલા]' }, { address: 'WADHWAN – 2' }]
+  );
+  const page = doc.internal.pages[1].join('\n');
+  assert.match(page, /KHAKHADABELA/);
+  assert.match(page, /WADHWAN/);
+  assert.doesNotMatch(page, /mmmm/);
+  assert.doesNotMatch(page, /[\u0A80-\u0AFF]/);
+});

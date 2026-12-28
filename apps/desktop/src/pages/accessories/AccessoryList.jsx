@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { accessoryRentableQty, formatCurrency, formatDate } from '@wrs/shared';
+import { accessoryRentableQty, formatCurrency, formatDate, todayIndiaISODate } from '@wrs/shared';
 import clsx from 'clsx';
 import {
   AlertTriangle,
@@ -24,6 +24,7 @@ import AdminPasswordModal from '../../components/ui/AdminPasswordModal.jsx';
 import Button from '../../components/ui/Button.jsx';
 import CategoryRail from '../../components/ui/CategoryRail.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
+import DatePicker from '../../components/ui/DatePicker.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import SmartImage from '../../components/ui/SmartImage.jsx';
 import TableColumnPicker from '../../components/ui/TableColumnPicker.jsx';
@@ -62,6 +63,9 @@ const trunc = (s, n) => {
   return t.length <= n ? t : `${t.slice(0, n)}…`;
 };
 const yn = (v) => (v ? 'Yes' : 'No');
+const isStockShort = (row) => Number(row.stock_going_out) > 0 && Number(row.stock_left) < 0;
+const formatStockLeft = (row) =>
+  isStockShort(row) ? `Short ${Math.abs(row.stock_left)}` : String(Math.max(0, Number(row.stock_left || 0)));
 const isAccessoryCatalogActive = (row) => catalogDeleteModeForRow(row) === 'deactivate';
 
 /** Hidden until user enables (default: image, name, type, qty, sell, rent). */
@@ -115,6 +119,8 @@ const AccessoryList = () => {
   const [typeFilter, setTypeFilter] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState('');
   const [catalogActiveFilter, setCatalogActiveFilter] = useState('active');
+  const [stockDate, setStockDate] = useState('');
+  const [shortOnly, setShortOnly] = useState(false);
   const [activating, setActivating] = useState(null);
   const [activateError, setActivateError] = useState('');
   const [selection, setSelection] = useState({});
@@ -173,6 +179,8 @@ const AccessoryList = () => {
     else if (categoryId && categoryId !== 'all') p.category_id = categoryId;
     if (typeFilter) p.default_type = typeFilter;
     if (orderStatusFilter) p.default_order_status = orderStatusFilter;
+    if (stockDate) p.stock_date = stockDate;
+    if (stockDate && shortOnly) p.stock_short = '1';
     return p;
   }, [
     search,
@@ -183,6 +191,8 @@ const AccessoryList = () => {
     typeFilter,
     orderStatusFilter,
     catalogActiveFilter,
+    stockDate,
+    shortOnly,
   ]);
 
   const listParams = { ...buildFetchParams(), page, per_page: perPage };
@@ -199,21 +209,28 @@ const AccessoryList = () => {
         typeFilter,
         orderStatusFilter,
         catalogActiveFilter,
+        stockDate,
+        shortOnly,
       },
     ],
     queryFn: () => accessoriesApi.list(listParams),
     keepPreviousData: true,
   });
 
+  const shortCount = Number(data?.meta?.stock_short_count || 0);
+
   const accFiltersClear =
     !typeFilter &&
     !orderStatusFilter &&
     catalogActiveFilter === 'active' &&
+    !stockDate &&
     sortMode === 'name_asc';
   const clearAccFilters = () => {
     setTypeFilter('');
     setOrderStatusFilter('');
     setCatalogActiveFilter('active');
+    setStockDate('');
+    setShortOnly(false);
     setSortMode('name_asc');
     setPage(1);
   };
@@ -227,8 +244,18 @@ const AccessoryList = () => {
         typeFilter,
         orderStatusFilter,
         catalogActiveFilter,
+        shortDate: shortOnly ? stockDate : '',
       }),
-    [search, sortMode, categoryId, typeFilter, orderStatusFilter, catalogActiveFilter]
+    [
+      search,
+      sortMode,
+      categoryId,
+      typeFilter,
+      orderStatusFilter,
+      catalogActiveFilter,
+      shortOnly,
+      stockDate,
+    ]
   );
 
   useEffect(() => {
@@ -428,6 +455,44 @@ const AccessoryList = () => {
         columnPickerLabel: 'Name',
         render: (r) => <span className="font-medium">{r.name}</span>,
       },
+      ...(stockDate
+        ? [
+            {
+              key: 'stock_expected',
+              header: `Expected stock ${formatDate(stockDate)}`,
+              columnPickerLabel: 'Expected stock',
+              align: 'right',
+              className: 'bg-brand-light/40',
+              render: (r) => <span className="tabular-nums">{Number(r.stock_expected || 0)}</span>,
+            },
+            {
+              key: 'stock_going_out',
+              header: 'Going out',
+              columnPickerLabel: 'Going out',
+              align: 'right',
+              className: 'bg-brand-light/40',
+              render: (r) => <span className="tabular-nums">{Number(r.stock_going_out || 0)}</span>,
+            },
+            {
+              key: 'stock_left',
+              header: 'Left',
+              columnPickerLabel: 'Left after delivery',
+              align: 'right',
+              className: 'bg-brand-light/40 whitespace-nowrap',
+              render: (r) =>
+                isStockShort(r) ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                    <AlertTriangle size={12} aria-hidden />
+                    {formatStockLeft(r)}
+                  </span>
+                ) : (
+                  <span className="font-semibold tabular-nums text-green-700">
+                    {formatStockLeft(r)}
+                  </span>
+                ),
+            },
+          ]
+        : []),
       {
         key: 'default_type',
         header: 'Type',
@@ -700,6 +765,7 @@ const AccessoryList = () => {
       handleSelectAllFilteredChange,
       toggleRowSelection,
       setActivating,
+      stockDate,
     ]
   );
 
@@ -722,6 +788,7 @@ const AccessoryList = () => {
       active_out_qty: (r) => Number(r.active_out_qty || 0),
       spare_qty: (r) => Number(r.spare_qty || 0),
       damaged_qty: (r) => Number(r.damaged_qty || 0),
+      stock_left: formatStockLeft,
       price_sell: (r) => formatCurrency(r.price_sell),
       price_rent: (r) => formatCurrency(r.price_rent),
       purchase_price: (r) => formatCurrency(r.purchase_price ?? 0),
@@ -742,7 +809,13 @@ const AccessoryList = () => {
     listFn: accessoriesApi.list,
     listParams: buildFetchParams(),
     title: 'Accessories',
-    subtitle: search.trim() ? `Search: ${search.trim()}` : 'All accessories',
+    subtitle: [
+      search.trim() ? `Search: ${search.trim()}` : 'All accessories',
+      stockDate ? `Expected stock on ${formatDate(stockDate)}` : '',
+      stockDate && shortOnly ? 'Short only' : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
     columns: exportColumns,
   };
 
@@ -892,6 +965,53 @@ const AccessoryList = () => {
             }
           />
 
+          <div className="card mb-2 flex flex-wrap items-center gap-x-3 gap-y-2 p-2.5 text-xs">
+            <span className="font-medium text-gray-700">Stock on date</span>
+            <DatePicker
+              id="accessory-stock-date"
+              className="!w-40"
+              value={stockDate}
+              min={todayIndiaISODate()}
+              placeholder="Select date"
+              onChange={(e) => {
+                setPage(1);
+                setStockDate(e.target.value);
+                if (!e.target.value) setShortOnly(false);
+              }}
+            />
+            {!stockDate ? (
+              <span className="text-gray-500">
+                Pick a date to see if there are enough pieces for that day&apos;s bookings.
+              </span>
+            ) : (
+              <>
+                {shortCount > 0 ? (
+                  <button
+                    type="button"
+                    aria-pressed={shortOnly}
+                    onClick={() => {
+                      setPage(1);
+                      setShortOnly((v) => !v);
+                    }}
+                    className={clsx(
+                      'inline-flex items-center gap-1 rounded border border-red-600 px-2 py-1 font-semibold',
+                      shortOnly ? 'bg-red-600 text-white' : 'bg-red-50 text-red-700'
+                    )}
+                  >
+                    <AlertTriangle size={13} aria-hidden />
+                    {shortOnly ? 'Showing short only' : `${shortCount} may run short`}
+                  </button>
+                ) : data?.meta?.stock_short_count === 0 ? (
+                  <span className="font-semibold text-green-700">Enough stock for all bookings</span>
+                ) : null}
+                <span className="text-gray-500">
+                  Pieces due back before this date are counted as in stock. Spare and damaged pieces
+                  are not.
+                </span>
+              </>
+            )}
+          </div>
+
           <DataTable
             columns={visibleColumns}
             rows={data?.data}
@@ -901,7 +1021,9 @@ const AccessoryList = () => {
             mobileCardRender={(row) =>
               catalogItemMobileCard(row, { imageKey: 'image_url', subtitleKey: 'code' })
             }
-            getRowClassName={(row) => (row.is_low_stock === true ? 'acc-low-stock-row' : '')}
+            getRowClassName={(row) =>
+              (stockDate ? isStockShort(row) : row.is_low_stock === true) ? 'acc-low-stock-row' : ''
+            }
             visibleCount={data?.data?.length ?? 0}
             totalCount={data?.meta?.total ?? 0}
             page={data?.meta?.page ?? page}

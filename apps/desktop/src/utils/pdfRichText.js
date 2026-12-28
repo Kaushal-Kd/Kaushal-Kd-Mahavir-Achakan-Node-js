@@ -1,9 +1,11 @@
+import { drawPdfScriptText, hasPdfUnsupportedText, splitPdfGlyphs } from './pdfScriptText.js';
 import { pdfSafeText } from './pdfSafeText.js';
 
 /**
  * @typedef {{ text: string, bold?: boolean }} PdfTextSegment
  * @typedef {{ segments?: PdfTextSegment[], rule?: boolean }} PdfRichLine
- * @typedef {{ ch: string, bold: boolean, rule: boolean }} PdfRichChar
+ * @typedef {{ ch: string, bold: boolean, rule: boolean, glyph?: string }} PdfRichChar
+ * `glyph` is a letter the PDF font lacks; `ch` holds its place while the text is wrapped.
  */
 
 // Whitespace plus what pdfSafeText removes; never printed as a visible character.
@@ -24,7 +26,11 @@ export function pdfRichPlainText(lines) {
     .map((line) => {
       if (line?.rule) return PDF_RICH_RULE_MARK;
       const segments = Array.isArray(line?.segments) ? line.segments : [];
-      return pdfSafeText(segments.map((seg) => String(seg?.text ?? '')).join(''));
+      const text = pdfSafeText(segments.map((seg) => String(seg?.text ?? '')).join(''));
+      if (!hasPdfUnsupportedText(text)) return text;
+      return splitPdfGlyphs(text)
+        .map((part) => part.ch)
+        .join('');
     })
     .join('\n');
 }
@@ -44,9 +50,9 @@ export function pdfRichCharStyles(lines) {
       continue;
     }
     for (const seg of Array.isArray(line?.segments) ? line.segments : []) {
-      for (const ch of String(seg?.text ?? '')) {
-        if (DROPPED_CHAR.test(ch)) continue;
-        out.push({ ch, bold: !!seg?.bold, rule: false });
+      for (const { ch, glyph } of splitPdfGlyphs(String(seg?.text ?? ''))) {
+        if (!glyph && DROPPED_CHAR.test(ch)) continue;
+        out.push({ ch, bold: !!seg?.bold, rule: false, ...(glyph ? { glyph } : {}) });
       }
     }
   }
@@ -58,7 +64,7 @@ export function pdfRichCharStyles(lines) {
  * @param {string} text printed line as wrapped by autoTable
  * @param {PdfRichChar[]} styles
  * @param {{ pos: number }} cursor advanced past the characters used
- * @returns {{ rule: boolean, runs: Array<{ text: string, bold: boolean }> }}
+ * @returns {{ rule: boolean, runs: Array<{ text: string, bold: boolean, glyphs?: string }> }}
  */
 export function pdfRichLineRuns(text, styles, cursor) {
   const runs = [];
@@ -66,11 +72,13 @@ export function pdfRichLineRuns(text, styles, cursor) {
   let sawChar = false;
   let allRule = true;
   for (const ch of String(text ?? '')) {
+    let glyph = '';
     if (!/\s/.test(ch)) {
       const style = styles[cursor.pos];
       if (style) {
         cursor.pos += 1;
         bold = style.bold;
+        glyph = style.glyph || '';
         if (!style.rule) allRule = false;
       } else {
         allRule = false;
@@ -78,8 +86,10 @@ export function pdfRichLineRuns(text, styles, cursor) {
       sawChar = true;
     }
     const last = runs[runs.length - 1];
-    if (last && last.bold === bold) last.text += ch;
-    else runs.push({ text: ch, bold });
+    if (last && last.bold === bold && Boolean(last.glyphs) === Boolean(glyph)) {
+      last.text += ch;
+      if (glyph) last.glyphs += glyph;
+    } else runs.push({ text: ch, bold, ...(glyph ? { glyphs: glyph } : {}) });
   }
   return { rule: sawChar && allRule, runs };
 }
@@ -115,8 +125,12 @@ export function drawPdfRichCell(doc, cell, styles, cursor) {
       let x = pos.x;
       for (const run of runs) {
         doc.setFont('helvetica', run.bold ? 'bold' : 'normal');
-        doc.text(run.text, x, y);
-        x += doc.getTextWidth(run.text);
+        const width = doc.getTextWidth(run.text);
+        if (run.glyphs) x += drawPdfScriptText(doc, run.glyphs, { x, y, width, sizeMm, bold: run.bold });
+        else {
+          doc.text(run.text, x, y);
+          x += width;
+        }
       }
     }
     y += lineH;

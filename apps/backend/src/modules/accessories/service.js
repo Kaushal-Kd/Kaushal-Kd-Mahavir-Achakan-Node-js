@@ -5,6 +5,7 @@ import {
   formatAccessoryQtyExceededMessage,
   formatAccessorySpareMessage,
   naturalSortKey,
+  todayIndiaISODate,
 } from '@wrs/shared';
 
 import knex from '../../db/knex.js';
@@ -33,6 +34,7 @@ import {
   shopHasMissingAccessoryCodes,
   updateAccessoryCodeFormat,
 } from './accessoryCode.js';
+import { expectedAccessoryStock, loadAccessoryMovementOnDate } from './stockOnDate.js';
 import {
   activeAccessoryBookingConflicts,
   calculateAccessoryWashingAvailability,
@@ -140,6 +142,8 @@ export async function listLowStockAccessories(shopId, limit = 40) {
   }));
 }
 
+const isShort = (stock) => stock.stock_going_out > 0 && stock.stock_left < 0;
+
 export async function listAccessories(shopId, query) {
   const lowStockOnly = query.low_stock === '1' || query.low_stock === 'true';
   const damagedOnly = query.damaged === '1' || query.damaged === 'true';
@@ -169,6 +173,23 @@ export async function listAccessories(shopId, query) {
   }
 
   if (damagedOnly) qb.andWhere('a.damaged_qty', '>', 0);
+
+  let stockOnDate = null;
+  let stockShortCount = 0;
+  if (query.stock_date) {
+    const today = todayIndiaISODate();
+    if (!isValidDate(query.stock_date) || query.stock_date < today) {
+      throw badRequest('Stock date must be today or later');
+    }
+    const movementOf = await loadAccessoryMovementOnDate(shopId, query.stock_date, today);
+    stockOnDate = (row) => expectedAccessoryStock(row, movementOf(row.id));
+    const active = await knex('accessories')
+      .where({ shop_id: shopId, is_active: true })
+      .select('id', 'qty', 'spare_qty', 'damaged_qty');
+    const shortIds = active.filter((row) => isShort(stockOnDate(row))).map((row) => row.id);
+    stockShortCount = shortIds.length;
+    if (query.stock_short === '1') qb.whereIn('a.id', shortIds);
+  }
 
   if (lowStockOnly) {
     const globalLimit = await readLowStockGlobalLimit(shopId);
@@ -224,8 +245,10 @@ export async function listAccessories(shopId, query) {
     if (includeActiveCount) {
       Object.assign(row, mapAccessoryStockFields(r, out, globalLimitForStock));
     }
+    if (stockOnDate) Object.assign(row, stockOnDate(r));
     return row;
   });
+  if (stockOnDate) result.meta.stock_short_count = stockShortCount;
 
   return result;
 }

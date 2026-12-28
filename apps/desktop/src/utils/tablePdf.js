@@ -6,6 +6,7 @@ import {
   pdfRichCharStyles,
   pdfRichPlainText,
 } from './pdfRichText.js';
+import { hasPdfUnsupportedText } from './pdfScriptText.js';
 import { pdfSafeText } from './pdfSafeText.js';
 
 export { pdfSafeText };
@@ -43,17 +44,26 @@ function buildColumnStyles(columns) {
  * @returns {string}
  */
 function cellBodyText(columns, richColIndexes, row, colIndex) {
+  // autoTable wraps/splits this text; didDrawCell redraws the same lines in their real style.
+  const richLines = cellRichLines(columns, richColIndexes, row, colIndex);
+  if (richLines) return pdfRichPlainText(richLines);
+  return pdfSafeText(cellRawValue(columns[colIndex], row) ?? '');
+}
+
+function cellRawValue(column, row) {
+  return column.get ? column.get(row) : row[column.key];
+}
+
+/** Lines we draw ourselves: rich columns, and any cell with letters the PDF font lacks. */
+function cellRichLines(columns, richColIndexes, row, colIndex) {
   const c = columns[colIndex];
-  if (richColIndexes.has(colIndex) && typeof c.richGet === 'function') {
+  if (richColIndexes.has(colIndex)) {
     const richLines = c.richGet(row);
-    if (Array.isArray(richLines) && richLines.length) {
-      // autoTable wraps/splits this text; didDrawCell redraws the same lines with bold runs.
-      return pdfRichPlainText(richLines);
-    }
+    if (Array.isArray(richLines) && richLines.length) return richLines;
   }
-  const raw = c.get ? c.get(row) : row[c.key];
-  if (raw === null || raw === undefined) return '';
-  return pdfSafeText(raw);
+  const text = pdfSafeText(cellRawValue(c, row) ?? '');
+  if (!hasPdfUnsupportedText(text)) return null;
+  return text.split('\n').map((line) => ({ segments: [{ text: line }] }));
 }
 
 /**
@@ -79,31 +89,48 @@ function strokePdfCell(doc, cell) {
   doc.rect(cell.x, cell.y, cell.width, cell.height, 'S');
 }
 
-function attachRichCellDrawing(doc, params) {
-  const { columns, richColIndexes, getRowAt } = params;
+/** Draws the cells autoTable cannot style, in place of autoTable's own text. */
+function richCellHooks(doc, params) {
+  const { columns, richColIndexes, rows, body } = params;
+  // autoTable numbers the part of a row continued on the next page -1, but keeps its source array.
+  const rowBySource = new Map(body.map((source, i) => [source, (rows || [])[i]]));
   // A tall row can continue on the next page; remember how far each cell got.
   const progress = new Map();
-  return (data) => {
-    if (data.section === 'body' && richColIndexes.has(data.column.index)) {
-      const row = getRowAt(data.row.index);
-      const col = columns[data.column.index];
-      if (row && typeof col?.richGet === 'function') {
-        const richLines = col.richGet(row);
-        if (Array.isArray(richLines) && richLines.length) {
-          const key = `${data.row.index}:${data.column.index}`;
-          let state = progress.get(key);
-          if (!state) {
-            state = { styles: pdfRichCharStyles(richLines), cursor: { pos: 0 } };
-            progress.set(key, state);
-          }
-          doc.setFillColor(...WHITE);
-          doc.rect(data.cell.x, data.cell.y, data.cell.width, data.cell.height, 'F');
-          drawPdfRichCell(doc, data.cell, state.styles, state.cursor);
-        }
-      }
+  const stateOf = (data) => {
+    if (data.section !== 'body') return null;
+    const row = rowBySource.get(data.row.raw);
+    if (!row) return null;
+    const colIndex = data.column.index;
+    let states = progress.get(row);
+    if (!states) progress.set(row, (states = new Map()));
+    if (!states.has(colIndex)) {
+      const richLines = cellRichLines(columns, richColIndexes, row, colIndex);
+      states.set(
+        colIndex,
+        richLines ? { styles: pdfRichCharStyles(richLines), cursor: { pos: 0 } } : null
+      );
     }
-    // White fills and empty cells drop autoTable grid lines — stroke every cell after draw.
-    strokePdfCell(doc, data.cell);
+    return states.get(colIndex);
+  };
+
+  let heldText = null;
+  return {
+    willDrawCell: (data) => {
+      heldText = null;
+      if (!stateOf(data)) return;
+      heldText = data.cell.text;
+      data.cell.text = [];
+    },
+    didDrawCell: (data) => {
+      const state = heldText ? stateOf(data) : null;
+      if (state) {
+        data.cell.text = heldText;
+        heldText = null;
+        drawPdfRichCell(doc, data.cell, state.styles, state.cursor);
+      }
+      // White fills and empty cells drop autoTable grid lines — stroke every cell after draw.
+      strokePdfCell(doc, data.cell);
+    },
   };
 }
 
@@ -265,12 +292,13 @@ export function appendTableToPdfDoc(doc, columns, rows, options = {}) {
   const richColIndexes = richColumnIndexes(columns);
   const columnStyles = buildColumnStyles(columns);
   const line = { lineWidth: 0.2, lineColor: BLACK };
+  const body = buildTableBody(columns, list, richColIndexes);
 
   autoTable(doc, {
     startY,
     ...(options.rowPageBreak === 'avoid' ? { rowPageBreak: 'avoid' } : {}),
     head: [columns.map((c) => pdfSafeText(c.header || c.key))],
-    body: buildTableBody(columns, list, richColIndexes),
+    body,
     theme: 'grid',
     margin: { left: margin, right: margin, bottom: TABLE_BOTTOM_MARGIN_MM },
     ...(Object.keys(columnStyles).length ? { columnStyles } : {}),
@@ -297,10 +325,11 @@ export function appendTableToPdfDoc(doc, columns, rows, options = {}) {
       ...line,
     },
     alternateRowStyles: {},
-    didDrawCell: attachRichCellDrawing(doc, {
+    ...richCellHooks(doc, {
       columns,
       richColIndexes,
-      getRowAt: (rowIndex) => list[rowIndex],
+      rows: list,
+      body,
     }),
   });
 
@@ -401,10 +430,11 @@ export function buildGroupedTablePdfDoc(columns, groups, options = {}) {
         ...line,
       },
       alternateRowStyles: {},
-      didDrawCell: attachRichCellDrawing(doc, {
+      ...richCellHooks(doc, {
         columns,
         richColIndexes,
-        getRowAt: (rowIndex) => (groupRows || [])[rowIndex],
+        rows: groupRows,
+        body,
       }),
     });
 
