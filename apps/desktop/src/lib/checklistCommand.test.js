@@ -62,16 +62,30 @@ test('offline command survives reload with patches and original token, never per
   reloaded.queue.destroy();
 });
 
-test('only one pending checklist command per order; identical retry preserves failed review state', async () => {
+test('a rejected checklist can be corrected and saved again at once', async () => {
   const f = fixture({ online: true });
   f.setSender(async () => { const error = new Error('snapshot changed'); error.response = { status: 409 }; throw error; });
   await assert.rejects(f.submit('order-1', options()), /snapshot changed/);
-  assert.equal(f.queue.getEntries()[0].status, 'failed');
+  assert.equal(f.queue.getEntries().length, 0, 'the rejected copy does not stay behind');
+  f.setSender(async () => ({ ok: true, data: order }));
+  const saved = await f.submit('order-1', { ...options(), stageUpdates: [{ ...updates[0], value: false }] });
+  assert.equal(saved.queued, false);
+  assert.equal(f.calls.length, 2);
+  f.queue.destroy();
+});
+
+test('only one pending checklist command per order; one rejected after reconnecting needs review', async () => {
+  const f = fixture();
   assert.equal((await f.submit('order-1', options())).queued, true);
-  assert.equal(f.queue.getEntries()[0].status, 'failed');
-  await assert.rejects(f.submit('order-1', { ...options(), stageUpdates: [{ ...updates[0], value: false }] }), /already has a saved checklist action/);
-  assert.equal(f.calls.length, 1);
+  assert.equal((await f.submit('order-1', options())).queued, true);
   assert.equal(f.queue.getEntries().length, 1);
+  await assert.rejects(f.submit('order-1', { ...options(), stageUpdates: [{ ...updates[0], value: false }] }), /already has a saved checklist action/);
+  f.setSender(async () => { const error = new Error('snapshot changed'); error.response = { status: 409 }; throw error; });
+  f.queue.setOnline(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.queue.getEntries()[0].status, 'failed');
+  await assert.rejects(f.submit('order-1', options()), /still not saved: snapshot changed/);
+  assert.equal(f.calls.length, 1);
   f.queue.destroy();
 });
 

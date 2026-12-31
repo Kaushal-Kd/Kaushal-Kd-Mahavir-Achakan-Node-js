@@ -7,6 +7,7 @@ import {
   getSyncQueueBlockMessage,
   getSyncQueueEntityLabel,
 } from '../../lib/syncQueueEntityLabel.js';
+import { queuedEditProducts } from '../../lib/unsavedChanges.js';
 import { syncService } from '../../services/syncService.js';
 import { useUIStore } from '../../stores/uiStore.js';
 import Button from '../ui/Button.jsx';
@@ -25,7 +26,9 @@ const SyncIndicator = () => {
   const status = useUIStore((s) => s.syncStatus);
   const setStatus = useUIStore((s) => s.setSyncStatus);
   const [syncState, setSyncState] = useState(syncService.getState());
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsOpen = useUIStore((s) => s.syncDetailsOpen);
+  const openDetails = useUIStore((s) => s.openSyncDetails);
+  const closeDetails = useUIStore((s) => s.closeSyncDetails);
   const [actionId, setActionId] = useState(null);
   const [removeConfirmId, setRemoveConfirmId] = useState(null);
   const [masterPasswords, setMasterPasswords] = useState({});
@@ -90,7 +93,7 @@ const SyncIndicator = () => {
               : `Sync status: ${s.label}`
         }
         disabled={!entries.length}
-        onClick={() => setDetailsOpen(true)}
+        onClick={openDetails}
       >
         <Icon size={14} className={clsx(s.color)} />
         <span>{countLabel || s.label}</span>
@@ -99,10 +102,10 @@ const SyncIndicator = () => {
       <Modal
         isOpen={detailsOpen}
         onClose={() => {
-          setDetailsOpen(false);
+          closeDetails();
           setRemoveConfirmId(null);
         }}
-        title="Pending sync items"
+        title="Changes not saved on the server"
         size="md"
       >
         <div className="mb-3 flex flex-wrap items-center gap-2 text-[11px] text-gray-600">
@@ -153,6 +156,12 @@ const SyncIndicator = () => {
                   {entry.error ? (
                     <p className="mt-2 text-[11px] text-red-600" title={entry.error}>
                       {entry.error}
+                    </p>
+                  ) : null}
+
+                  {queuedEditProducts(entry).length ? (
+                    <p className="mt-2 text-[11px] text-gray-700">
+                      Products in this copy: {queuedEditProducts(entry).join(', ')}
                     </p>
                   ) : null}
 

@@ -7,6 +7,7 @@ import SaleBillLink from './SaleBillLink.jsx';
 import Badge from '../ui/Badge.jsx';
 import Button from '../ui/Button.jsx';
 import TableHeaderLabel from '../ui/TableHeaderLabel.jsx';
+import { formatBillBookNo } from '../../lib/billBookNoColumn.js';
 
 function formatEventDateTime(row) {
   if (row.event_at) return formatDateTime(row.event_at) || '—';
@@ -59,6 +60,9 @@ const ProductSaleHistoryTable = ({ rows, loading, fetchError, onEditSale, onEdit
               <TableHeaderLabel>Bill No.</TableHeaderLabel>
             </th>
             <th className="text-left">
+              <TableHeaderLabel>Bill Book No.</TableHeaderLabel>
+            </th>
+            <th className="text-left">
               <TableHeaderLabel>Source</TableHeaderLabel>
             </th>
             <th className="text-left">
@@ -96,6 +100,7 @@ const ProductSaleHistoryTable = ({ rows, loading, fetchError, onEditSale, onEdit
                   <BookingBillLink orderId={r.record_id}>{r.bill_no}</BookingBillLink>
                 )}
               </td>
+              <td className="px-3 py-2 font-mono">{formatBillBookNo(r) || '—'}</td>
               <td className="px-3 py-2 capitalize">{r.source === 'sale' ? 'Sale' : 'Booking'}</td>
               <td className="px-3 py-2 text-gray-700 whitespace-nowrap">{formatEventDateTime(r)}</td>
               <td className="px-3 py-2 text-right font-medium">{r.qty}</td>
@@ -141,6 +146,7 @@ ProductSaleHistoryTable.propTypes = {
       source: PropTypes.oneOf(['sale', 'booking']).isRequired,
       record_id: PropTypes.string.isRequired,
       bill_no: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+      bill_book_no: PropTypes.string,
       event_date: PropTypes.string,
       event_time: PropTypes.string,
       event_at: PropTypes.string,

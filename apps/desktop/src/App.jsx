@@ -9,6 +9,7 @@ import IpAccessOfflineGate from './components/IpAccessOfflineGate.jsx';
 import Layout from './components/layout/Layout.jsx';
 import PermissionRoute from './components/layout/PermissionRoute.jsx';
 import ImagePreviewModal from './components/ui/ImagePreviewModal.jsx';
+import NoticeDialog from './components/ui/NoticeDialog.jsx';
 import Toaster from './components/ui/Toaster.jsx';
 import { bootstrapSession, refreshSessionPermissions } from './lib/api.js';
 import { useOnlineStatus } from './hooks/useOnlineStatus.js';
@@ -412,6 +413,7 @@ const App = () => {
         </AuthBootstrap>
         <Toaster />
         <ImagePreviewModal />
+        <NoticeDialog />
         <GlobalImageCropModal />
       </HashRouter>
       </WhatsAppOutboundProvider>

@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { canSeeFinanceTotals, formatCurrency, formatDate, todayIndiaISODate } from '@wrs/shared';
+import {
+  canSeeCashbookGroupSummary,
+  formatCurrency,
+  formatDate,
+  todayIndiaISODate,
+} from '@wrs/shared';
 import { Calendar, Info } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
@@ -22,7 +27,7 @@ function normGroupLabel(group) {
 }
 
 const DailyCashbook = () => {
-  const showTotals = canSeeFinanceTotals(useAuthStore((s) => s.user));
+  const showGroupSummary = canSeeCashbookGroupSummary(useAuthStore((s) => s.user));
   const [dateDraft, setDateDraft] = useState(() => todayIndiaISODate());
   const [appliedDate, setAppliedDate] = useState(() => todayIndiaISODate());
   const [breakdownTarget, setBreakdownTarget] = useState(null);
@@ -103,6 +108,18 @@ const DailyCashbook = () => {
     rows.sort((x, y) => String(x.group).localeCompare(String(y.group)));
     return rows;
   }, [accounts]);
+  const groupTotal = useMemo(
+    () =>
+      groupSummaryRows.reduce(
+        (sum, r) => ({
+          income: sum.income + r.income,
+          expense: sum.expense + r.expense,
+          net: sum.net + r.net,
+        }),
+        { income: 0, expense: 0, net: 0 }
+      ),
+    [groupSummaryRows]
+  );
 
   const breadcrumbs = useMemo(
     () => [
@@ -157,7 +174,7 @@ const DailyCashbook = () => {
         activity for the day. Cash counters remain visible even with no movement so each floor can be closed independently.
       </p>
 
-      {showTotals && !isLoading && groupSummaryRows.length > 0 ? (
+      {showGroupSummary && !isLoading && groupSummaryRows.length > 0 ? (
         <Card padded className="border border-gray-200 mb-4">
           <div className="text-xs font-semibold text-gray-900 mb-2">Account group summary</div>
           <div className="overflow-x-auto">
@@ -193,20 +210,18 @@ const DailyCashbook = () => {
                     </td>
                   </tr>
                 ))}
-                {summary ? (
-                  <tr className="border-t border-gray-200">
-                    <td className="py-2 pr-3 font-semibold text-gray-900 whitespace-nowrap">Total</td>
-                    <td className="py-2 px-3 text-right font-semibold tabular-nums">
-                      {formatCurrency(summary.income_total)}
-                    </td>
-                    <td className="py-2 px-3 text-right font-semibold tabular-nums">
-                      {formatCurrency(summary.expense_total)}
-                    </td>
-                    <td className="py-2 pl-3 text-right font-semibold tabular-nums text-brand">
-                      {formatCurrency(summary.net)}
-                    </td>
-                  </tr>
-                ) : null}
+                <tr className="border-t border-gray-200">
+                  <td className="py-2 pr-3 font-semibold text-gray-900 whitespace-nowrap">Total</td>
+                  <td className="py-2 px-3 text-right font-semibold tabular-nums">
+                    {formatCurrency(groupTotal.income)}
+                  </td>
+                  <td className="py-2 px-3 text-right font-semibold tabular-nums">
+                    {formatCurrency(groupTotal.expense)}
+                  </td>
+                  <td className="py-2 pl-3 text-right font-semibold tabular-nums text-brand">
+                    {formatCurrency(groupTotal.net)}
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>

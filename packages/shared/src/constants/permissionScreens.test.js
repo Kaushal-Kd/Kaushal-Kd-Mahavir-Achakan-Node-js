@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   ACTIONS,
   MENU_PERMISSION_TARGETS,
+  canSeeCashbookGroupSummary,
   canSeeFinanceTotals,
   hasPermission,
   withRoleSensitiveLimits,
@@ -118,4 +119,14 @@ test('booking summary stays with admins until it is ticked', () => {
     hasPermission({ role: 'manager', permissions: { reports: { view: true } } }, 'menu.pending_bills', ACTIONS.VIEW),
     true
   );
+});
+
+test('the cashbook group summary can be ticked without the other finance totals', () => {
+  const manager = (permissions) => ({ role: 'manager', permissions });
+  const only = manager({ 'sensitive.cashbook_group_summary': { view: true } });
+  assert.equal(canSeeCashbookGroupSummary(only), true);
+  assert.equal(canSeeFinanceTotals(only), false);
+  assert.equal(canSeeCashbookGroupSummary(manager({ 'sensitive.finance_totals': { view: true } })), true);
+  assert.equal(canSeeCashbookGroupSummary(manager({ reports: { view: true } })), false);
+  assert.equal(canSeeCashbookGroupSummary({ role: 'shop_admin' }), true);
 });

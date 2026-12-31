@@ -5,6 +5,9 @@ import { AppError } from '../utils/errors.js';
 async function errorHandlerPlugin(fastify) {
   fastify.setErrorHandler((error, request, reply) => {
     if (error instanceof AppError) {
+      if (request.method !== 'GET') {
+        request.log.warn({ code: error.code, reason: error.message }, 'Request refused');
+      }
       return reply.status(error.statusCode).send({
         ok: false,
         error: { code: error.code, message: error.message, details: error.details },

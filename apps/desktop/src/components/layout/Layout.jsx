@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 
 import OfflineBanner from '../OfflineBanner.jsx';
+import UnsavedChangesBanner from '../UnsavedChangesBanner.jsx';
 
 import Sidebar from './Sidebar.jsx';
 import TopBar from './TopBar.jsx';
@@ -46,6 +47,7 @@ const Layout = () => {
   return (
     <div className="h-[100dvh] min-h-0 flex flex-col overflow-hidden bg-gray-50">
       <OfflineBanner />
+      <UnsavedChangesBanner />
       <div className="flex-1 flex min-h-0 relative">
         {isMobileNav && mobileNavOpen ? (
           <button

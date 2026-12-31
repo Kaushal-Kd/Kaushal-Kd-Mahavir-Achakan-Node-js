@@ -31,7 +31,6 @@ import AdminDeleteModal from '../../components/ui/AdminDeleteModal.jsx';
 import BarcodeScannerModal from '../../components/ui/BarcodeScannerModal.jsx';
 import Button from '../../components/ui/Button.jsx';
 import TableHeaderLabel from '../../components/ui/TableHeaderLabel.jsx';
-import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import Input from '../../components/ui/Input.jsx';
 import Modal from '../../components/ui/Modal.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
@@ -183,7 +182,6 @@ const CheckAvailability = () => {
   const [cart, setCart] = useState([]);
   const [cartLoading, setCartLoading] = useState(true);
   const [cartSaving, setCartSaving] = useState(false);
-  const [clearCartConfirmOpen, setClearCartConfirmOpen] = useState(false);
   const [accessoryModalLine, setAccessoryModalLine] = useState(null);
   const [noteModalLine, setNoteModalLine] = useState(null);
   // Customer chosen from the existing cart for the Quick Bill action.
@@ -489,6 +487,15 @@ const CheckAvailability = () => {
     },
   });
 
+  const clearCart = useAdminDelete({
+    deleteFn: (_target, admin_password) =>
+      draftsApi.bulkDelete({ kind: AVAILABILITY_CART_DRAFT_KIND, admin_password }),
+    onSuccess: () => {
+      setCart([]);
+      toast.success('Cart cleared');
+    },
+  });
+
   const upsertCartLine = (lines, line) => {
     const idx = lines.findIndex((c) => String(c.draft_id || c.id) === String(line.draft_id || line.id));
     if (idx === -1) return [...lines, line];
@@ -725,20 +732,7 @@ const CheckAvailability = () => {
 
   const clearEntireCart = () => {
     if (cart.length === 0) return;
-    setClearCartConfirmOpen(true);
-  };
-
-  const confirmClearEntireCart = async () => {
-    try {
-      await draftsApi.bulkDelete({ kind: AVAILABILITY_CART_DRAFT_KIND });
-      setCart([]);
-      setClearCartConfirmOpen(false);
-      toast.success('Cart cleared');
-    } catch (err) {
-      toast.error(
-        err?.response?.data?.error?.message || 'Could not clear the cart'
-      );
-    }
+    clearCart.requestDelete({ count: cart.length });
   };
 
   const cartTotals = useMemo(() => {
@@ -1433,17 +1427,6 @@ const CheckAvailability = () => {
         }}
       />
 
-      <ConfirmDialog
-        isOpen={clearCartConfirmOpen}
-        onClose={() => setClearCartConfirmOpen(false)}
-        onConfirm={confirmClearEntireCart}
-        title="Clear shared cart?"
-        message="Remove all items from the shared cart? This cannot be undone."
-        confirmLabel="Clear cart"
-        cancelLabel="Cancel"
-        danger
-      />
-
       {/* Product Details collapsible */}
       {tab === 'check' ? (
         <div className="card p-0 overflow-hidden mb-3">
@@ -1535,6 +1518,24 @@ const CheckAvailability = () => {
         onClearError={removeCartDraft.clearError}
         loading={removeCartDraft.loading}
         confirmLabel="Remove"
+      />
+
+      <AdminDeleteModal
+        isOpen={Boolean(clearCart.target)}
+        onClose={clearCart.close}
+        onConfirm={clearCart.confirmDelete}
+        title="Clear shared cart?"
+        description="This removes the cart lines of every customer in this shop, for all staff."
+        itemLabel={
+          clearCart.target
+            ? `${clearCart.target.count} cart ${clearCart.target.count === 1 ? 'line' : 'lines'}`
+            : undefined
+        }
+        shopName={selectedShopName}
+        errorMessage={clearCart.error}
+        onClearError={clearCart.clearError}
+        loading={clearCart.loading}
+        confirmLabel="Clear cart"
       />
 
       <BarcodeScannerModal

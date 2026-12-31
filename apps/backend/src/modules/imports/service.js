@@ -20,7 +20,7 @@ import {
 } from '../../services/gcs.js';
 import { badRequest, notFound } from '../../utils/errors.js';
 import { paginate } from '../../utils/pagination.js';
-import { getProductCodeFormat } from '../products/service.js';
+import { getProductCodeFormat, productNumberKey } from '../products/service.js';
 
 const ENTITY_PRODUCT = 'product';
 const ENTITY_ACCESSORY = 'accessory';
@@ -237,7 +237,8 @@ async function prepareProductRows(shopId, csvRows, options = {}) {
   const seenInFile = new Set();
   const errors = [];
   const candidates = [];
-  const existingCodes = await loadExistingCodes(shopId, 'products', csvRows);
+  const codeByNumber = new Map();
+  const existingByNumber = await loadProductNumbers(shopId);
   const productCategories = await loadCategoryLabelMap(shopId, 'product');
   const autoGenerateMissingCodes = options.autoGenerateMissingCodes !== false;
   const codeAllocator = autoGenerateMissingCodes
@@ -268,13 +269,17 @@ async function prepareProductRows(shopId, csvRows, options = {}) {
       codeGenerated = true;
     }
     payload.code = code;
-    if (seenInFile.has(code)) {
-      errors.push(makeRowError(row.row_number, code, 'Duplicate code in same file', row.data));
+    const numberKey = productNumberKey(code) || code;
+    if (codeByNumber.has(numberKey)) {
+      const message = `Product number repeated in this file (${codeByNumber.get(numberKey)})`;
+      errors.push(makeRowError(row.row_number, code, message, row.data));
       continue;
     }
     seenInFile.add(code);
-    if (existingCodes.has(code)) {
-      errors.push(makeRowError(row.row_number, code, 'Product code already exists', row.data));
+    codeByNumber.set(numberKey, code);
+    if (existingByNumber.has(numberKey)) {
+      const message = `Product number already exists (${existingByNumber.get(numberKey)})`;
+      errors.push(makeRowError(row.row_number, code, message, row.data));
       continue;
     }
 
@@ -445,23 +450,6 @@ async function processPreparedAccessories(shopId, candidates, existingErrors, op
   return { successRows, failedRows: errors.length, errors };
 }
 
-async function loadExistingCodes(shopId, table, csvRows) {
-  const targets = new Set(
-    csvRows
-      .map((r) => resolveFullProductCode(r.data?.code, r.data?.size))
-      .filter(Boolean)
-  );
-  if (!targets.size) return new Set();
-
-  const existing = new Set();
-  const rows = await knex(table).where({ shop_id: shopId }).select('code', 'size');
-  for (const row of rows) {
-    const resolved = resolveFullProductCode(row.code, row.size);
-    if (resolved && targets.has(resolved)) existing.add(resolved);
-  }
-  return existing;
-}
-
 async function loadCategoryLabelMap(shopId, type) {
   const rows = await knex('categories')
     .where({ shop_id: shopId, is_active: true, category_type: type })
@@ -601,6 +589,17 @@ async function uploadImageBuffer(buffer, { folder, contentType }) {
   return { objectPath, publicUrl: publicUrlForObjectPath(objectPath) };
 }
 
+/** Product number → code already using it, for the whole shop. */
+async function loadProductNumbers(shopId) {
+  const rows = await knex('products').where({ shop_id: shopId }).select('code');
+  return new Map(
+    rows
+      .map((row) => normalizeProductCode(row.code))
+      .filter(Boolean)
+      .map((code) => [productNumberKey(code) || code, code])
+  );
+}
+
 async function createCodeAllocator(shopId, entity, seenCodes) {
   if (entity !== ENTITY_PRODUCT) {
     return {
@@ -620,7 +619,7 @@ async function createCodeAllocator(shopId, entity, seenCodes) {
   for (const row of rows) {
     const code = normalizeProductCode(row.code);
     if (!code) continue;
-    usedCodes.add(code);
+    usedCodes.add(productNumberKey(code) || code);
     const match = matcher.exec(code);
     if (!match) continue;
     const n = Number.parseInt(match[1], 10);
@@ -630,11 +629,13 @@ async function createCodeAllocator(shopId, entity, seenCodes) {
   return {
     next() {
       let candidate = normalizeProductCode(`${prefix}${String(nextNumber).padStart(padding, '0')}`);
-      while (usedCodes.has(candidate) || seenCodes.has(candidate)) {
+      const taken = (code) =>
+        usedCodes.has(productNumberKey(code) || code) || seenCodes.has(code);
+      while (taken(candidate)) {
         nextNumber += 1;
         candidate = `${prefix}${String(nextNumber).padStart(padding, '0')}`;
       }
-      usedCodes.add(candidate);
+      usedCodes.add(productNumberKey(candidate) || candidate);
       nextNumber += 1;
       return candidate;
     },

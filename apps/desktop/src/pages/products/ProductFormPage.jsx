@@ -232,7 +232,7 @@ const ProductFormPage = () => {
     setCodeSuffix(parsed != null ? String(parsed.number) : '');
   };
 
-  const checkCodeNumberTaken = async (sanitizedSuffix, sizeForCheck = productSize) => {
+  const checkCodeNumberTaken = async (sanitizedSuffix) => {
     if (!categoryId || !activePrefix || !sanitizedSuffix) return null;
     const num = Number.parseInt(sanitizedSuffix, 10);
     if (!Number.isFinite(num) || num <= 0) return null;
@@ -241,13 +241,11 @@ const ProductFormPage = () => {
         category_id: categoryId,
         number: num,
         exclude_id: isEdit ? id : undefined,
-        // Same number + different size is allowed (e.g. A-668[36] vs A-668[38]).
-        size: String(sizeForCheck ?? '').trim(),
       });
       if (res?.data?.taken) {
         const existing = res.data.existing_code;
         return existing
-          ? `Product number ${num} already exists (${existing}).`
+          ? `Product number ${num} already exists (${existing}). Use a new number, even for another size.`
           : `Product number ${num} already exists.`;
       }
     } catch {

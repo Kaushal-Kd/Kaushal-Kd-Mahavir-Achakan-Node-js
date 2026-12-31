@@ -12,6 +12,23 @@ const createUIState = (set, get) => ({
   earningsVisibility: {},
   imagePreview: null,
   imageCropSession: null,
+  /** @type {null | { title: string, message: string, steps?: string[], actionLabel?: string, onAction?: () => void }} */
+  notice: null,
+  syncDetailsOpen: false,
+
+  showNotice(notice) {
+    set({ notice });
+  },
+  closeNotice() {
+    set({ notice: null });
+  },
+
+  openSyncDetails() {
+    set({ syncDetailsOpen: true });
+  },
+  closeSyncDetails() {
+    set({ syncDetailsOpen: false });
+  },
 
   toggleSidebar() {
     set({ sidebarCollapsed: !get().sidebarCollapsed });
@@ -136,11 +153,15 @@ export const useUIStore = create(
 
 export const toast = {
   success: (msg, opts) => useUIStore.getState().pushToast({ type: 'success', message: msg, ...opts }),
-  error: (msg, opts) => useUIStore.getState().pushToast({ type: 'error', message: msg, duration: 6000, ...opts }),
+  error: (msg, opts) => useUIStore.getState().pushToast({ type: 'error', message: msg, duration: 10000, ...opts }),
   info: (msg, opts) => useUIStore.getState().pushToast({ type: 'info', message: msg, ...opts }),
   warning: (msg, opts) =>
-    useUIStore.getState().pushToast({ type: 'warning', message: msg, ...opts }),
+    useUIStore.getState().pushToast({ type: 'warning', message: msg, duration: 8000, ...opts }),
 };
+
+/** Dialog that stays until read: something the user saved or added did not happen. */
+export const showNotice = (notice) => useUIStore.getState().showNotice(notice);
+export const openUnsavedList = () => useUIStore.getState().openSyncDetails();
 
 export const imagePreview = {
   open: (src, alt) => useUIStore.getState().openImagePreview(src, alt),

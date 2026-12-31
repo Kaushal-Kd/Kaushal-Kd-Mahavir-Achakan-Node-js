@@ -7,6 +7,7 @@ import BookingBillLink from '../../components/booking/BookingBillLink.jsx';
 import UpcomingPickupDates from '../../components/booking/UpcomingPickupDates.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Modal from '../../components/ui/Modal.jsx';
+import SmartImage from '../../components/ui/SmartImage.jsx';
 import TableHeaderLabel from '../../components/ui/TableHeaderLabel.jsx';
 import { laundryApi } from '../../lib/api/laundry.js';
 import { toast } from '../../stores/uiStore.js';
@@ -334,6 +335,7 @@ const ReturnWashingModal = ({ jobId, onClose }) => {
                               aria-label="Select all returnable products"
                             />
                           </th>
+                          <th className="px-1.5 w-14 text-left"><TableHeaderLabel align="left">Photo</TableHeaderLabel></th>
                           <th className="px-1.5 text-left"><TableHeaderLabel align="left">Code</TableHeaderLabel></th>
                           <th className="px-1.5 text-left"><TableHeaderLabel align="left">Name</TableHeaderLabel></th>
                           {!categoryFilter ? <th className="px-1.5 text-left"><TableHeaderLabel align="left">Category</TableHeaderLabel></th> : null}
@@ -362,6 +364,13 @@ const ReturnWashingModal = ({ jobId, onClose }) => {
                                 ) : (
                                   <span className="text-gray-300">—</span>
                                 )}
+                              </td>
+                              <td className="px-1.5">
+                                <SmartImage
+                                  src={row.image || ''}
+                                  alt={[row.code, row.name].filter(Boolean).join(' - ')}
+                                  className="h-11 w-11 rounded border border-gray-200 bg-white object-contain"
+                                />
                               </td>
                               <td className="px-1.5 font-mono">{row.code || '—'}</td>
                               <td className="px-1.5">{row.name}</td>

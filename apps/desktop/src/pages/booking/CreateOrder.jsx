@@ -123,6 +123,8 @@ import {
   normalizeWhatsappSource,
   restoreWhatsappFromDraftSnapshot,
 } from '../../lib/bookingCustomerHydration.js';
+import { takeCustomerEdit } from '../../lib/customerEditReturn.js';
+import { bookingEditWaitingNotice, bookingSaveFailureNotice } from '../../lib/saveFailureNotice.js';
 import { printBill } from '../../utils/printBill.js';
 import { compressImageFile } from '../../utils/compressImage.js';
 import {
@@ -191,7 +193,7 @@ import { validateOrderRentAvailability } from '../../lib/orderSubmitAvailability
 import { useAuthStore } from '../../stores/authStore.js';
 import { useShopStore } from '../../stores/shopStore.js';
 import { clearFieldError, fieldShellClass, rejectSubmit } from '../../lib/formValidation.js';
-import { toast } from '../../stores/uiStore.js';
+import { openUnsavedList, showNotice, toast } from '../../stores/uiStore.js';
 
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -385,6 +387,13 @@ function resolveWhatsappValue({ whatsappSource, whatsappManual, phone1, phone2 }
   if (source === 'phone2') return p2.length === 10 ? p2 : '';
   return phoneInputDigits(whatsappManual);
 }
+
+const NOT_ADDED = { title: 'Accessory not added', duration: 12000 };
+
+const NOT_AVAILABLE_STEPS = [
+  'Press the history icon beside the code to see which bookings have it.',
+  'Change the delivery and return dates, or pick another product.',
+];
 
 const CreateOrder = ({ mode, orderId }) => {
   const navigate = useNavigate();
@@ -869,11 +878,10 @@ const CreateOrder = ({ mode, orderId }) => {
       accessoryScanIds.join(','),
     ],
     queryFn: () =>
-      accessoriesApi.list(
+      accessoriesApi.listAll(
         accessoryScanIds.length
           ? {
               ids: accessoryScanIds.join(','),
-              per_page: 50,
               include_active_count: '1',
               from: pickupDate,
               to: returnDate,
@@ -881,7 +889,7 @@ const CreateOrder = ({ mode, orderId }) => {
             }
           : {
               search: accessorySearch,
-              per_page: accessoryModalMode !== 'all' ? 200 : 50,
+              favorites_first: '1',
               include_active_count: '1',
               from: pickupDate,
               to: returnDate,
@@ -1492,6 +1500,44 @@ const CreateOrder = ({ mode, orderId }) => {
       .catch(() => {});
   };
 
+  const savedCustomerQuery = useQuery({
+    queryKey: queryKeys.customers.detail(customer?.id),
+    queryFn: () => customersApi.get(customer.id),
+    enabled: Boolean(customer?.id),
+    refetchOnMount: 'always',
+  });
+  const savedCustomer = savedCustomerQuery.data?.data;
+
+  // A restored draft (or a cached order) carries the name from when it was saved.
+  useEffect(() => {
+    const name = String(savedCustomer?.name || '').trim();
+    if (!name || editingCustomerName) return;
+    setCustomer((prev) =>
+      prev && String(prev.id) === String(savedCustomer.id) && prev.name !== name
+        ? { ...prev, name }
+        : prev
+    );
+  }, [savedCustomer, customer?.id, customer?.name, editingCustomerName]);
+
+  useEffect(() => {
+    const edited = takeCustomerEdit(customer?.id);
+    if (!edited) return undefined;
+    const contact = hydrateBookingCustomerFields(edited);
+    setCustomer(edited);
+    setCustomerQuery(edited.name || '');
+    setContactNo1(contact.contactNo1);
+    setContact2Name(contact.contact2Name);
+    setContactNo2(contact.contactNo2);
+    setContactNo2SameAsPhone1(contact.contactNo2SameAsPhone1);
+    setWhatsappSource(contact.whatsappSource);
+    setWhatsappManual(contact.whatsappManual);
+    setAddress(contact.address);
+    if (isEditMode) return undefined;
+    // Autosave stays paused for 1.2s after a draft is restored, so save these once it resumes.
+    const timer = window.setTimeout(() => flushBookingDraftToStorageRef.current?.(), 1500);
+    return () => window.clearTimeout(timer);
+  }, [customer?.id, isEditMode]);
+
   const creditLookupPhones = useMemo(() => {
     const p2 = contactNo2SameAsPhone1 ? customerPhone1 : normalizePhone(contactNo2);
     return collectIndianPhones(customerPhone1, p2);
@@ -1996,8 +2042,12 @@ const CreateOrder = ({ mode, orderId }) => {
       const waChoice = sendAfterCreateRef.current;
       sendAfterCreateRef.current = null;
       if (resp?.queued) {
-        toast.info(
-          'Booking edit queued. Stock and payments are not confirmed until it syncs; review any sync conflict.'
+        showNotice(
+          bookingEditWaitingNotice({
+            orderNumber: editBookingNumber,
+            online: isOnline,
+            openUnsaved: openUnsavedList,
+          })
         );
         navigate('/booking');
         return;
@@ -2100,9 +2150,7 @@ const CreateOrder = ({ mode, orderId }) => {
       void invalidateOrderDomain(queryClient, { orderId: oid });
     },
     onError: (e) =>
-      toast.error(
-        getApiErrorMessage(e, isEditMode ? 'Failed to update order' : 'Failed to create order')
-      ),
+      showNotice(bookingSaveFailureNotice(e, { isEditMode, openUnsaved: openUnsavedList })),
   });
 
   const pickCustomer = (c, orderSnap = null) => {
@@ -2204,7 +2252,7 @@ const CreateOrder = ({ mode, orderId }) => {
     const spare = Math.max(0, Number(source?.spare_qty) || 0);
     const damaged = Math.max(0, Number(source?.damaged_qty) || 0);
     if (limit <= 0) {
-      toast.warning(formatAccessorySpareMessage(label, spare, 0, 'generic', damaged));
+      toast.warning(formatAccessorySpareMessage(label, spare, 0, 'generic', damaged), NOT_ADDED);
       return 0;
     }
     if (wanted > limit) {
@@ -2272,12 +2320,12 @@ const CreateOrder = ({ mode, orderId }) => {
         if (isSell) {
           selected = sellAvail >= 1;
           if (!selected) {
-            toast.warning(`${a.name || 'Accessory'} is out of stock`);
+            toast.warning(`${a.name || 'Accessory'} is out of stock`, NOT_ADDED);
           }
         } else {
           selected = freeQty >= 1;
           if (!selected) {
-            toast.warning(`${a.name || 'Accessory'} is not available for selected dates`);
+            toast.warning(`${a.name || 'Accessory'} is not available for selected dates`, NOT_ADDED);
           }
         }
       }
@@ -2488,10 +2536,16 @@ const CreateOrder = ({ mode, orderId }) => {
     return true;
   };
 
+  const productNotAdded = (message, steps) =>
+    showNotice({ title: 'Product not added', message, steps });
+
   const handleAddProductLine = async () => {
     if (addingProductLineRef.current) return;
     if (!pickupDate || !returnDate) {
-      toast.warning('Select delivery and return dates first');
+      productNotAdded('Delivery and return dates are not selected.', [
+        'Select the delivery date and the return date.',
+        'Then press Add again.',
+      ]);
       return;
     }
     addingProductLineRef.current = true;
@@ -2513,16 +2567,22 @@ const CreateOrder = ({ mode, orderId }) => {
         products.find((p) => isProductBookableForSelection(p, lineQty)) ||
         products[0];
       if (!product) {
-        toast.warning('Search and select a product first');
+        productNotAdded('No product is selected.', [
+          'Type the product code or name and pick it from the list.',
+          'Then press Add again.',
+        ]);
         return;
       }
       if (addedProductIds.has(String(product.id))) {
-        toast.warning('This product is already added in booking.');
+        productNotAdded(`${product.code || product.name} is already in this booking.`, [
+          'Change its quantity in the list below, or pick another product.',
+        ]);
         return;
       }
       if (!isProductBookableForSelection(product, lineQty)) {
-        toast.warning(
-          'Product not available for selected delivery/return dates. Use the history icon to see its bookings.'
+        productNotAdded(
+          `${product.code || product.name} is not available from ${formatDate(pickupDate)} to ${formatDate(returnDate)}.`,
+          NOT_AVAILABLE_STEPS
         );
         setUnavailablePickedProduct(product);
         return;
@@ -2541,7 +2601,7 @@ const CreateOrder = ({ mode, orderId }) => {
         });
         if (!sellResult.ok) {
           restoreProductSearchBar(product);
-          toast.warning(sellResult.message);
+          productNotAdded(sellResult.message, ['Pick another product.']);
           return;
         }
       } else {
@@ -2560,10 +2620,11 @@ const CreateOrder = ({ mode, orderId }) => {
             const free = Number(data.free_qty || 0);
             const requested = Number(data.requested_qty || qtyToAdd);
             restoreProductSearchBar(product);
-            toast.warning(
+            productNotAdded(
               free > 0
-                ? `Product not available. Requested ${requested}, only ${free} available.`
-                : 'Product not available for selected dates.'
+                ? `${product.code || product.name}: ${requested} asked, only ${free} available for these dates.`
+                : `${product.code || product.name} is not available from ${formatDate(pickupDate)} to ${formatDate(returnDate)}.`,
+              NOT_AVAILABLE_STEPS
             );
             return;
           }
@@ -2571,12 +2632,13 @@ const CreateOrder = ({ mode, orderId }) => {
           // Fallback to list availability flag when exact check fails unexpectedly.
           if (!isProductBookableForSelection(product, lineQty)) {
             restoreProductSearchBar(product);
-            toast.warning(
-              `Product not available${
+            productNotAdded(
+              `${product.code || product.name} is not available for these dates${
                 product.next_available_date
-                  ? ` (next: ${formatDate(product.next_available_date) || '-'})`
+                  ? `. Next available: ${formatDate(product.next_available_date) || '-'}`
                   : ''
-              }`
+              }.`,
+              NOT_AVAILABLE_STEPS
             );
             return;
           }
@@ -2675,6 +2737,7 @@ const CreateOrder = ({ mode, orderId }) => {
         uniqueRelated.push(related);
       }
 
+      const relatedNotAdded = [];
       for (const related of uniqueRelated) {
         const relatedId = String(related.related_product_id || '');
         if (!relatedId || usedProductIds.has(relatedId)) continue;
@@ -2700,7 +2763,7 @@ const CreateOrder = ({ mode, orderId }) => {
           });
           available = sellResult.ok;
           if (!available) {
-            toast.warning(
+            relatedNotAdded.push(
               related.is_required
                 ? `Required related product "${related.name || related.code}" is out of stock`
                 : sellResult.message ||
@@ -2718,7 +2781,7 @@ const CreateOrder = ({ mode, orderId }) => {
             });
             available = Boolean(availability?.data?.available);
             if (!available) {
-              toast.warning(
+              relatedNotAdded.push(
                 related.is_required
                   ? `Required related product "${related.name || related.code}" is not available for selected dates`
                   : `"${related.name || related.code}" (related) is not available for selected dates`
@@ -2726,7 +2789,7 @@ const CreateOrder = ({ mode, orderId }) => {
             }
           } catch {
             available = false;
-            toast.warning(
+            relatedNotAdded.push(
               `Could not check availability for related product "${related.name || related.code}"`
             );
           }
@@ -2739,6 +2802,19 @@ const CreateOrder = ({ mode, orderId }) => {
         linesToAdd.push(buildProductBookingLine(relatedCatalog, relatedQty, relatedAccessories));
         usedProductIds.add(relatedId);
         if (relatedCodeKey) usedCodes.add(relatedCodeKey);
+      }
+
+      if (relatedNotAdded.length) {
+        showNotice({
+          title: 'Related product not added',
+          message: relatedNotAdded.join('\n'),
+          steps: [
+            linesToAdd.length
+              ? `${linesToAdd.map((line) => line.code_snapshot || line.name_snapshot).join(', ')} was added. Check the list below.`
+              : 'Nothing was added.',
+            'If the related product is needed, change the dates or add another one.',
+          ],
+        });
       }
 
       setLines((prev) => {
@@ -3330,7 +3406,10 @@ const CreateOrder = ({ mode, orderId }) => {
         if (
           isAccessoryPickerOutOfStock(acc, { type: pickType, grandfatherSelected: grandfather })
         ) {
-          toast.warning(`${acc.name_snapshot || 'Accessory'} is not available for selected dates`);
+          toast.warning(
+            `${acc.name_snapshot || 'Accessory'} is not available for selected dates`,
+            NOT_ADDED
+          );
           return;
         }
         if (pickType !== 'sell' && pickupDate && returnDate && acc.accessory_id && !grandfather) {
@@ -3344,7 +3423,10 @@ const CreateOrder = ({ mode, orderId }) => {
             label: acc.name_snapshot || 'Accessory',
           });
           if (!result.ok) {
-            toast.warning(result.message || `${acc.name_snapshot || 'Accessory'} is not available`);
+            toast.warning(
+              result.message || `${acc.name_snapshot || 'Accessory'} is not available`,
+              NOT_ADDED
+            );
             return;
           }
         }
@@ -3810,11 +3892,12 @@ const CreateOrder = ({ mode, orderId }) => {
         toast.warning(
           totalFailed === 1
             ? '1 accessory could not be added (check stock)'
-            : `${totalFailed} accessories could not be added (check stock)`
+            : `${totalFailed} accessories could not be added (check stock)`,
+          NOT_ADDED
         );
       }
     } else if (totalFailed > 0) {
-      toast.warning('No accessories could be added (check stock)');
+      toast.warning('No accessories could be added (check stock)', NOT_ADDED);
     } else {
       toast.success('Accessories updated');
     }
@@ -3999,7 +4082,14 @@ const CreateOrder = ({ mode, orderId }) => {
               excludeOrderId: isEditMode ? orderId : undefined,
             });
       if (!stockResult.ok) {
-        toast.error(stockResult.message);
+        showNotice({
+          title: isEditMode ? 'Booking changes not saved' : 'Booking not saved',
+          message: stockResult.message,
+          steps: [
+            'Remove or replace that product, or change the delivery and return dates.',
+            'Press Save again. Your entries stay on this screen.',
+          ],
+        });
         releaseSubmitLock();
         return;
       }
@@ -4226,7 +4316,9 @@ const CreateOrder = ({ mode, orderId }) => {
       });
     } catch (err) {
       releaseSubmitLock();
-      toast.error(err?.message || 'Could not save booking');
+      showNotice(
+        bookingSaveFailureNotice(err, { isEditMode, openUnsaved: openUnsavedList })
+      );
     }
   };
 
@@ -4582,6 +4674,7 @@ const CreateOrder = ({ mode, orderId }) => {
     const resumeId = String(location.state?.resumeDraftId || getActiveDraftId() || '').trim();
     if (!resumeId) {
       draftHydrateDoneRef.current = true;
+      draftLinesHydratedRef.current = true;
       return;
     }
     const list = readDraftList();
@@ -4589,6 +4682,7 @@ const CreateOrder = ({ mode, orderId }) => {
     if (!row?.snapshot) {
       persistActiveDraftStorageKey(null);
       draftHydrateDoneRef.current = true;
+      draftLinesHydratedRef.current = true;
       return;
     }
 
@@ -4755,7 +4849,6 @@ const CreateOrder = ({ mode, orderId }) => {
 
       if (embedded && embedded.id) {
         applyFull(embedded);
-        queryClient.setQueryData(['customer', embedded.id], { data: embedded });
         finishInitializingEdit();
       } else {
         customersApi
@@ -5140,7 +5233,7 @@ const CreateOrder = ({ mode, orderId }) => {
                         }
                       }}
                       className={clsx(
-                        'w-full h-8 border rounded-md px-2 flex items-center justify-between gap-2 text-left',
+                        'w-full h-8 border rounded-md px-2 flex items-center text-left',
                         err('customerName')
                           ? 'border-red-400 bg-red-50/50'
                           : 'border-brand/40 bg-brand-light/40 hover:bg-brand-light/60'
@@ -5152,21 +5245,6 @@ const CreateOrder = ({ mode, orderId }) => {
                           {customer.name}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setCustomer(null);
-                          setContactNo1('');
-                          setContact2Name('');
-                          setContactNo2('');
-                          setContactNo2SameAsPhone1(false);
-                          setCustomerOpen(true);
-                        }}
-                        className="text-xs text-brand hover:underline shrink-0"
-                      >
-                        Change
-                      </button>
                     </div>
                   </div>
                 )
@@ -7418,7 +7496,7 @@ const CreateOrder = ({ mode, orderId }) => {
                     className="text-[11px] text-brand hover:underline"
                     onClick={selectAllVisibleAccessories}
                   >
-                    Select all
+                    Select all ({accessoryPickerRows.length})
                   </button>
                   <button
                     type="button"
@@ -7451,7 +7529,7 @@ const CreateOrder = ({ mode, orderId }) => {
                     return (
                       <label
                         key={a.id}
-                        className={`px-2 py-1.5 flex items-center gap-2 border-b border-gray-100 last:border-b-0 rounded-sm ${
+                        className={`px-2 py-1.5 flex items-center gap-2 border-b border-gray-100 last:border-b-0 rounded-sm [contain-intrinsic-size:auto_44px] [content-visibility:auto] ${
                           outOfStock
                             ? 'bg-gray-50 opacity-60 cursor-not-allowed'
                             : alreadyAdded

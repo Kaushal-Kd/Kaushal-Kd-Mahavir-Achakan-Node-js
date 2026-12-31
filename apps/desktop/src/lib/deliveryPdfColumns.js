@@ -66,9 +66,14 @@ const MIN_DETAILS_SHARE = 0.38;
  * takes all the remaining room so it is always the widest column.
  * @param {object[]} columns
  * @param {number} pageWidthMm usable width between the margins
+ * @param {{ minDetailsWidth?: number, detailsShare?: number }} [widths] room kept for the items
  * @returns {object[]}
  */
-export function fitDeliveryPdfColumnWidths(columns, pageWidthMm) {
+export function fitDeliveryPdfColumnWidths(
+  columns,
+  pageWidthMm,
+  { minDetailsWidth = 62, detailsShare = MIN_DETAILS_SHARE } = {}
+) {
   const details = columns.find((c) => c.key === 'line_details');
   const others = columns.filter((c) => c.key !== 'line_details');
   const otherTotal = others.reduce((sum, c) => sum + (Number(c.width) || 16), 0);
@@ -76,14 +81,17 @@ export function fitDeliveryPdfColumnWidths(columns, pageWidthMm) {
     const scale = otherTotal > pageWidthMm ? pageWidthMm / otherTotal : 1;
     return columns.map((c) => ({ ...c, width: (Number(c.width) || 16) * scale }));
   }
-  const minDetails = Math.max(Number(details.width) || 62, pageWidthMm * MIN_DETAILS_SHARE);
+  const minDetails = Math.max(minDetailsWidth, pageWidthMm * detailsShare);
   const roomForOthers = Math.max(0, pageWidthMm - minDetails);
   const scale = otherTotal > roomForOthers ? roomForOthers / otherTotal : 1;
   const sized = new Map(
     others.map((c) => [c.key, Math.max(MIN_OTHER_WIDTH_MM, (Number(c.width) || 16) * scale)])
   );
   const usedByOthers = [...sized.values()].reduce((sum, w) => sum + w, 0);
-  const detailsWidth = Math.max(pageWidthMm * 0.3, pageWidthMm - usedByOthers);
+  const detailsWidth = Math.max(
+    Math.min(minDetails, pageWidthMm * 0.3),
+    pageWidthMm - usedByOthers
+  );
   return columns.map((c) =>
     c.key === 'line_details' ? { ...c, width: detailsWidth } : { ...c, width: sized.get(c.key) }
   );
@@ -93,14 +101,17 @@ export function fitDeliveryPdfColumnWidths(columns, pageWidthMm) {
  * PDF columns for exactly what is ticked in the Delivery "Columns" picker, in the
  * same order.
  * @param {Array<{ key: string, header?: string }>} visibleColumns
+ * @param {Record<string, { width: number, get: (row: object) => string }>} [extraColumns]
+ *   plain-text columns only the calling list has
+ * @param {{ minDetailsWidth?: number, detailsShare?: number }} [widths]
  * @returns {{ columns: object[], orientation: 'landscape'|'portrait' }}
  */
-export function buildDeliveryPdfColumnsFromView(visibleColumns) {
+export function buildDeliveryPdfColumnsFromView(visibleColumns, extraColumns = {}, widths = {}) {
   const out = [];
   const used = new Set();
   const notesHaveColumn = (visibleColumns || []).some((col) => col?.key === 'product_notes');
   for (const col of visibleColumns || []) {
-    if (!col?.key || SCREEN_ONLY.has(col.key)) continue;
+    if (!col?.key || (SCREEN_ONLY.has(col.key) && !extraColumns[col.key])) continue;
     const pdfKey = VIEW_TO_PDF_KEY[col.key];
     if (pdfKey) {
       if (used.has(pdfKey)) continue;
@@ -111,7 +122,7 @@ export function buildDeliveryPdfColumnsFromView(visibleColumns) {
       );
       continue;
     }
-    const plain = PLAIN_PDF_COLUMNS[col.key];
+    const plain = extraColumns[col.key] || PLAIN_PDF_COLUMNS[col.key];
     if (plain && !used.has(col.key)) {
       used.add(col.key);
       out.push({ key: col.key, header: col.header || col.columnPickerLabel || col.key, ...plain });
@@ -119,5 +130,5 @@ export function buildDeliveryPdfColumnsFromView(visibleColumns) {
   }
   const orientation = out.length > 4 ? 'landscape' : 'portrait';
   const pageWidth = orientation === 'landscape' ? LANDSCAPE_WIDTH_MM : PORTRAIT_WIDTH_MM;
-  return { columns: fitDeliveryPdfColumnWidths(out, pageWidth), orientation };
+  return { columns: fitDeliveryPdfColumnWidths(out, pageWidth, widths), orientation };
 }

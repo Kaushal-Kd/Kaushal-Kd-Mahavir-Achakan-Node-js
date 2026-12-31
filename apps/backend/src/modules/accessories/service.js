@@ -142,6 +142,15 @@ export async function listLowStockAccessories(shopId, limit = 40) {
   }));
 }
 
+/** Starred accessories lead the whole list, so they are on the first page whatever their name. */
+export function orderFavoritesFirst(qb) {
+  return qb
+    .leftJoin('accessory_favorites as fav', function joinFavorite() {
+      this.on('fav.accessory_id', '=', 'a.id').andOn('fav.shop_id', '=', 'a.shop_id');
+    })
+    .orderByRaw('fav.accessory_id IS NULL');
+}
+
 const isShort = (stock) => stock.stock_going_out > 0 && stock.stock_left < 0;
 
 export async function listAccessories(shopId, query) {
@@ -203,6 +212,7 @@ export async function listAccessories(shopId, query) {
     applyAccessoryLowStockWhere(qb, inShopExpr, 'a.threshold', globalLimit);
   }
 
+  if (query.favorites_first === '1') orderFavoritesFirst(qb);
   qb.select('a.*');
   const searchFields = query.search_in === 'product_code' ? ['a.code'] : ['a.name', 'a.code'];
   const sort =

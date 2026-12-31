@@ -48,9 +48,8 @@ export default function SelectAccessoriesModal({
   const searchQuery = useQuery({
     queryKey: ['accessories', 'select-modal', search, categoryId],
     queryFn: () =>
-      accessoriesApi.list({
+      accessoriesApi.listAll({
         search,
-        per_page: 80,
         ...(categoryId !== 'all' ? { category_id: categoryId } : {}),
       }),
     enabled: isOpen,

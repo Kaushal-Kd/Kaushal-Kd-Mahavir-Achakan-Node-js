@@ -841,7 +841,13 @@ export async function getLaundryJob(shopId, id) {
   ]);
 
   const productIds = productRows.map((row) => row.product_id).filter(Boolean);
-  const upcomingByProductId = await groupUpcomingBookingsByProductId(shopId, productIds);
+  const [upcomingByProductId, currentPhotos] = await Promise.all([
+    groupUpcomingBookingsByProductId(shopId, productIds),
+    productIds.length
+      ? knex('products').where({ shop_id: shopId }).whereIn('id', productIds).select('id', 'main_image')
+      : [],
+  ]);
+  const photoByProductId = new Map(currentPhotos.map((row) => [row.id, row.main_image]));
 
   const latestForVendor = await isLatestVendorBill(
     shopId,
@@ -883,7 +889,7 @@ export async function getLaundryJob(shopId, id) {
       categoryLabel: row.category_label,
       code: row.product_code,
       name: row.product_name,
-      image: row.image_url,
+      image: row.image_url || photoByProductId.get(row.product_id) || null,
       bookingNo: row.next_booking_no || null,
       nextPickupDate: toDateOnlyOrNull(
         upcomingByProductId.get(row.product_id)?.[0]?.pickup_date || row.next_pickup_date

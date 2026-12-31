@@ -12,6 +12,8 @@ import { useShopStore } from '../../stores/shopStore.js';
 import { toast } from '../../stores/uiStore.js';
 
 const EMPTY = [];
+/** Picker lists arrive with favourites first, so a star change alters their order. */
+const PICKER_QUERY_KEYS = [['accessory-search-booking'], ['accessory-search-availability-cart']];
 
 function isNetworkError(err) {
   return !err?.response;
@@ -90,6 +92,7 @@ export function useAccessoryFavorites() {
           else set.delete(id);
           return [...set];
         });
+        for (const key of PICKER_QUERY_KEYS) void queryClient.invalidateQueries({ queryKey: key });
       }
     },
     [favoriteIds, queryClient, queryKey, shopId]

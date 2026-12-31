@@ -34,6 +34,7 @@ import BookingLogsModal from '../../components/booking/BookingLogsModal.jsx';
 import DeleteBookingModal from '../../components/booking/DeleteBookingModal.jsx';
 import PrintTokenTypeModal from '../../components/booking/PrintTokenTypeModal.jsx';
 import ProductTokenSelectionModal from '../../components/booking/ProductTokenSelectionModal.jsx';
+import ListPdfToolbarButtons from '../../components/reports/ListPdfToolbarButtons.jsx';
 import CompactOrderFilters from '../../components/list/CompactOrderFilters.jsx';
 import Badge from '../../components/ui/Badge.jsx';
 import Button from '../../components/ui/Button.jsx';
@@ -60,6 +61,8 @@ import {
   invalidateOrderListQueries,
 } from '../../lib/queryInvalidation.js';
 import { bookingAlertRowClass } from '../../lib/damageReplacementAlert.js';
+import { bookingPdfFilterText, buildBookingPdfColumnsFromView } from '../../lib/bookingPdfColumns.js';
+import { exportFilteredListPdf, exportFilteredListPrint } from '../../lib/reportPdfExport.js';
 import { DEFAULT_TABLE_PER_PAGE } from '../../lib/tablePerPage.js';
 import { ordersApi } from '../../lib/api/orders.js';
 import {
@@ -186,6 +189,7 @@ const BookingList = () => {
   const [transactionsOrderId, setTransactionsOrderId] = useState(null);
   const [logsTarget, setLogsTarget] = useState(null);
   const [printLoadingId, setPrintLoadingId] = useState(null);
+  const [exportBusy, setExportBusy] = useState(false);
   const [tokenPrintTarget, setTokenPrintTarget] = useState(null);
   const [tokenPrintLoading, setTokenPrintLoading] = useState(false);
   const [productTokenSelectionOrder, setProductTokenSelectionOrder] = useState(null);
@@ -749,6 +753,45 @@ const BookingList = () => {
     defaultHidden: BOOKING_LIST_DEFAULT_HIDDEN,
   });
 
+  /** Every booking that matches the filters (all pages), with the columns ticked on screen. */
+  const runListPdf = async (mode) => {
+    const { columns, orientation } = buildBookingPdfColumnsFromView(visibleColumns);
+    const has = (key) => columns.some((c) => c.key === key);
+    const { with_audit_summary: _audit, with_next_booking_alerts: _alerts, ...filters } = listParams;
+    const opts = {
+      listFn: ordersApi.list,
+      listParams: {
+        ...filters,
+        ...(has('line_details') ? { with_items: 1 } : {}),
+        ...(has('nearest_next_booking') ? { with_next_booking_alerts: 1 } : {}),
+      },
+      columns,
+      orientation,
+      title: selectedShopName ? `Bookings - ${selectedShopName}` : 'Bookings',
+      subtitle: bookingPdfFilterText({
+        dateField,
+        dateFrom,
+        dateTo,
+        statusLabel: BOOKING_STATUS_OPTIONS.find((o) => o.value === status)?.label,
+        damageOnly,
+        search,
+        count: data?.meta?.total ?? 0,
+      }),
+    };
+    setExportBusy(true);
+    try {
+      if (mode === 'print') await exportFilteredListPrint(opts);
+      else {
+        const stamp = `${dateFrom || 'all'}_${dateTo || 'all'}`;
+        await exportFilteredListPdf({ ...opts, filename: `bookings_${stamp}.pdf` });
+      }
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, mode === 'print' ? 'Could not print' : 'Could not export PDF'));
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -791,6 +834,12 @@ const BookingList = () => {
           />
           Damaged products
         </label>
+        <ListPdfToolbarButtons
+          busy={exportBusy}
+          disabled={isLoading || !data?.data?.length}
+          onPrint={() => runListPdf('print')}
+          onExport={() => runListPdf('download')}
+        />
       </div>
 
       <CompactOrderFilters

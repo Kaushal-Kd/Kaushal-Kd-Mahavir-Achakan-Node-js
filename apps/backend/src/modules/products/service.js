@@ -11,7 +11,6 @@ import {
   normalizeProductCode,
   normalizeProductName,
   naturalSortKey,
-  parseProductCode,
   productCodeDigitsKey,
   productCodeNumberFromStored,
   resolveFullProductCode,
@@ -986,139 +985,69 @@ async function fetchProductCodeWithNumber(shopId, categoryId, prefix, padding, t
 
 async function resolveNextAvailableProductCodeNumber(shopId, prefix, padding, categoryId) {
   const max = await maxProductCodeNumberForPrefix(shopId, prefix, padding, categoryId);
+  const codeOf = (number) => buildProductCode(prefix, number, padding);
+  const used = new Set(
+    (await productsSharingLetter(shopId, codeOf(1))).map((row) => productNumberKey(row.code))
+  );
   let next = Math.max(0, max) + 1;
-  while (
-    await findProductCodeNumberConflict(shopId, {
-      prefix,
-      padding,
-      number: next,
-      categoryId,
-    })
-  ) {
-    next += 1;
-  }
+  while (used.has(productNumberKey(codeOf(next)))) next += 1;
   return { max, next };
 }
 
-async function findProductCodeNumberConflict(
-  shopId,
-  { prefix, padding, number, categoryId, excludeProductId, size }
-) {
-  const num = Math.floor(Number(number));
-  const p = String(prefix ?? '').trim();
-  if (!Number.isFinite(num) || num <= 0 || !p) return null;
-
-  let qb = knex('products').where({ shop_id: shopId }).andWhere('code', 'like', `${p}%`);
-  if (categoryId) qb = qb.andWhere({ category_id: categoryId });
-  if (excludeProductId) qb = qb.whereNot({ id: excludeProductId });
-
-  // When size is provided, only same number + size conflicts (A-668[36] ≠ A-668[38]).
-  // When omitted, any product with that number conflicts (next-code sequencing).
-  const sizeFilter = size !== undefined && size !== null ? String(size).trim().toUpperCase() : null;
-
-  const rows = await qb.select('id', 'code');
-  for (const row of rows) {
-    const parsed = parseProductCode(row.code, p, padding);
-    const stored = parsed?.number ?? productCodeNumberFromStored(row.code, p, padding);
-    if (stored !== num) continue;
-    if (sizeFilter !== null) {
-      const codeSize = String(parsed?.size ?? '')
-        .trim()
-        .toUpperCase();
-      if (codeSize !== sizeFilter) continue;
-    }
-    return {
-      number: num,
-      existing_code: normalizeProductCode(row.code),
-      product_id: row.id,
-    };
-  }
-  return null;
-}
-
-function productCodeSizeKey(code, size) {
-  const full = resolveFullProductCode(code, size);
-  const m = full.match(/\[([^\]]*)\]$/);
-  return String(m ? m[1] : size ?? '')
-    .trim()
-    .toUpperCase();
+/** Letters and number of a code, or '' when it has no number to compare. */
+export function productNumberKey(code) {
+  const key = productCodeDigitsKey(code);
+  return /\d/.test(key) ? key : '';
 }
 
 /**
- * Same code ignoring leading zeros and separators (S-48 = S-0048) and same size, anywhere in
- * the shop. Catches codes typed with a prefix the category's code format does not use.
+ * A product number belongs to one product in the shop. The size does not make it a new number
+ * (S-48[36] = S-0048[38]), and neither do leading zeros, separators or another category.
+ * @param {{ code: string }[]} products
+ * @param {string} code
  */
-async function assertNoEquivalentProductCode(shopId, data, excludeProductId = null) {
-  const key = productCodeDigitsKey(data.code);
-  if (!key || !/\d/.test(key)) return;
-  const size = productCodeSizeKey(data.code, data.size);
-  const letters = key.match(/^[A-Z]*/)[0];
+export function findSameProductNumber(products, code) {
+  const key = productNumberKey(code);
+  if (!key) return null;
+  return products.find((row) => productNumberKey(row.code) === key) || null;
+}
+
+async function productsSharingLetter(shopId, code, excludeProductId = null) {
   let qb = knex('products').where({ shop_id: shopId });
-  if (letters) qb = qb.andWhere('code', 'like', `${letters[0]}%`);
+  const letter = productNumberKey(code).match(/^[A-Z]/)?.[0];
+  if (letter) qb = qb.andWhere('code', 'like', `${letter}%`);
   if (excludeProductId) qb = qb.whereNot({ id: excludeProductId });
-  const rows = await qb.select('id', 'code', 'size');
-  const clash = rows.find(
-    (row) =>
-      productCodeDigitsKey(row.code) === key && productCodeSizeKey(row.code, row.size) === size
-  );
-  if (clash) {
-    throw badRequest(
-      `Product code ${normalizeProductCode(resolveFullProductCode(data.code, data.size))} matches existing ${normalizeProductCode(clash.code)} (same number and size).`
-    );
-  }
+  return qb.select('id', 'code');
 }
 
 async function assertProductCodeNumberAvailable(shopId, data, excludeProductId = null) {
-  await assertNoEquivalentProductCode(shopId, data, excludeProductId);
-  const fmt = await getProductCodeFormat(shopId);
-  const categoryId = data.category_id || null;
-  const prefix = resolveProductCodePrefix(fmt, categoryId);
-  if (!prefix) return;
-  const padding = fmt.padding;
-  const code = resolveFullProductCode(data.code, data.size);
-  const number = productCodeNumberFromStored(code, prefix, padding);
-  if (!number) return;
-  const parsed = parseProductCode(code, prefix, padding);
-  const size = parsed?.size ?? String(data.size ?? '').trim();
-
-  const conflict = await findProductCodeNumberConflict(shopId, {
-    prefix,
-    padding,
-    number,
-    categoryId,
-    excludeProductId,
-    size,
-  });
-  if (conflict) {
+  if (!productNumberKey(data.code)) return;
+  const others = await productsSharingLetter(shopId, data.code, excludeProductId);
+  const clash = findSameProductNumber(others, data.code);
+  if (clash) {
     throw badRequest(
-      conflict.existing_code
-        ? `Product number ${number} already exists (${conflict.existing_code}).`
-        : `Product number ${number} already exists.`
+      `Product number already exists: ${normalizeProductCode(clash.code)}. The same number cannot be used again, even in another size.`
     );
   }
 }
 
 export async function checkProductCodeNumberTaken(
   shopId,
-  { categoryId = null, number, excludeProductId = null, size }
+  { categoryId = null, number, excludeProductId = null }
 ) {
+  const num = Math.floor(Number(number) || 0);
   const fmt = await getProductCodeFormat(shopId);
   const prefix = resolveProductCodePrefix(fmt, categoryId);
-  if (!prefix) {
-    return { taken: false, number: Math.floor(Number(number) || 0), existing_code: null };
-  }
-  const conflict = await findProductCodeNumberConflict(shopId, {
-    prefix,
-    padding: fmt.padding,
-    number,
-    categoryId,
-    excludeProductId,
-    size: size !== undefined && size !== null ? size : '',
-  });
+  if (!prefix || num <= 0) return { taken: false, number: num, existing_code: null };
+  const code = buildProductCode(prefix, num, fmt.padding);
+  const clash = findSameProductNumber(
+    await productsSharingLetter(shopId, code, excludeProductId),
+    code
+  );
   return {
-    taken: Boolean(conflict),
-    number: Math.floor(Number(number) || 0),
-    existing_code: conflict?.existing_code || null,
+    taken: Boolean(clash),
+    number: num,
+    existing_code: clash ? normalizeProductCode(clash.code) : null,
   };
 }
 
@@ -1704,6 +1633,7 @@ export async function listProductRentalHistory(shopId, productId, query) {
       'o.id as order_id',
       'oi.id as order_item_id',
       'o.bill_no',
+      'o.bill_book_no',
       'o.status',
       'o.pickup_date',
       'o.delivery_time',
@@ -1769,6 +1699,7 @@ export async function listProductSaleHistory(shopId, productId, query) {
     knex.raw("'sale' as source"),
     's.id as record_id',
     's.sale_number as bill_no',
+    's.bill_book_no',
     's.sale_date as event_date',
     knex.raw('NULL as event_time'),
     's.created_at as event_at',
@@ -1793,6 +1724,7 @@ export async function listProductSaleHistory(shopId, productId, query) {
     knex.raw("'booking' as source"),
     'o.id as record_id',
     'o.order_number as bill_no',
+    'o.bill_book_no',
     knex.raw('COALESCE(o.pickup_date, o.booking_date) as event_date'),
     knex.raw('COALESCE(o.delivery_time, o.booking_time) as event_time'),
     knex.raw('NULL as event_at'),

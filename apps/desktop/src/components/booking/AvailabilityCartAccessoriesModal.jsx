@@ -69,18 +69,17 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
       accessoryScanIds.join(','),
     ],
     queryFn: () =>
-      accessoriesApi.list(
+      accessoriesApi.listAll(
         accessoryScanIds.length
           ? {
               ids: accessoryScanIds.join(','),
-              per_page: 50,
               include_active_count: '1',
               from: cartLine?.from,
               to: cartLine?.to,
             }
           : {
               search: accessorySearch,
-              per_page: 80,
+              favorites_first: '1',
               include_active_count: '1',
               from: cartLine?.from,
               to: cartLine?.to,
@@ -738,7 +737,7 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
                   return (
                     <label
                       key={a.id}
-                      className={`px-2 py-1.5 flex items-center gap-2 ${
+                      className={`px-2 py-1.5 flex items-center gap-2 [contain-intrinsic-size:auto_44px] [content-visibility:auto] ${
                         outOfStock
                           ? 'bg-gray-50 opacity-60 cursor-not-allowed'
                           : alreadyAdded

@@ -1,4 +1,20 @@
 const DEFAULT_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000];
+/** After this many server errors an action stops holding up the ones behind it. */
+const MAX_HOLDING_RETRIES = 3;
+/** A saved booking edit carries the whole booking, so an old one could undo newer changes. */
+const STALE_ORDER_EDIT_MS = 12 * 60 * 60 * 1000;
+export const EARLIER_CHANGE_UNSAVED = 'EARLIER_CHANGE_UNSAVED';
+
+function earlierChangeUnsaved(entry) {
+  const error = new Error(
+    `An earlier change to ${entry.orderNumber || 'this record'} is still not saved: ${
+      entry.error || 'it needs review'
+    }`
+  );
+  error.code = EARLIER_CHANGE_UNSAVED;
+  error.response = { status: 409 };
+  return error;
+}
 
 function clonePayload(payload) {
   return JSON.parse(JSON.stringify(payload || {}));
@@ -133,19 +149,45 @@ export function createDeliverySettlementSyncQueue(options) {
     const scope = currentScope();
     return queue.filter((entry) => entryMatchesScope(entry, scope));
   };
+  /** Pending and able to go out soon, not stuck behind a rejected action on the same record. */
+  const isOnItsWay = (scoped, index) =>
+    scoped[index].status === 'pending' &&
+    Number(scoped[index].retryCount || 0) < MAX_HOLDING_RETRIES &&
+    !scoped
+      .slice(0, index)
+      .some(
+        (earlier) =>
+          earlier.status === 'failed' &&
+          String(earlier.entityId) === String(scoped[index].entityId)
+      );
+  /**
+   * The earlier action that must finish first: any on the same record, or one that is still on
+   * its way (a return must reach the server before a delivery of the same product). A rejected
+   * action on another booking holds nothing up; the server checks stock on every save.
+   */
+  const findBlocker = (scoped, index) =>
+    scoped
+      .slice(0, index)
+      .find(
+        (earlier, position) =>
+          String(earlier.entityId) === String(scoped[index].entityId) ||
+          isOnItsWay(scoped, position)
+      ) || null;
   const snapshot = () => {
     const scoped = scopedEntries();
-    const first = scoped[0];
-    const entries = scoped.map((entry, index) => ({
-      ...entry,
-      payload: clonePayload(entry.payload),
-      blockedBy: index > 0 ? first.id : null,
-      blockedReason: index > 0
-        ? first.status === 'failed'
-          ? 'Waiting for the earlier action to be reviewed, retried, or removed.'
-          : 'Waiting for the earlier action to sync first.'
-        : null,
-    }));
+    const entries = scoped.map((entry, index) => {
+      const blocker = findBlocker(scoped, index);
+      return {
+        ...entry,
+        payload: clonePayload(entry.payload),
+        blockedBy: blocker?.id || null,
+        blockedReason: !blocker
+          ? null
+          : blocker.status === 'failed'
+            ? 'Waiting for the earlier action to be reviewed, retried, or removed.'
+            : 'Waiting for the earlier action to sync first.',
+      };
+    });
     return {
       ...state,
       syncing: state.syncing || scoped.some((entry) => directSubmissions.has(entry.id)),
@@ -173,8 +215,11 @@ export function createDeliverySettlementSyncQueue(options) {
 
   const scheduleRetry = () => {
     if (retryTimer != null || !state.online || !hasAuth()) return;
-    const first = scopedEntries()[0];
-    if (!first || first.status !== 'pending') return;
+    const scoped = scopedEntries();
+    const first = scoped
+      .filter((entry, index) => entry.status === 'pending' && !findBlocker(scoped, index))
+      .sort((a, b) => Number(a.nextAttemptAt || 0) - Number(b.nextAttemptAt || 0))[0];
+    if (!first) return;
     if (directSubmissions.has(first.id)) return;
     const nextAt = Number(first.nextAttemptAt || now());
     retryTimer = setTimer(
@@ -268,8 +313,29 @@ export function createDeliverySettlementSyncQueue(options) {
         const entry = queue.find((row) => row.id === queuedEntry.id);
         if (!entry || !entryMatchesScope(entry, scope)) continue;
         if (directSubmissions.has(entry.id)) break;
-        if (entry.status !== 'pending') break;
-        if (!force && Number(entry.nextAttemptAt || 0) > now()) break;
+        if (entry.status !== 'pending') continue;
+        const scoped = scopedEntries();
+        if (findBlocker(scoped, scoped.indexOf(entry))) continue;
+        if (!force && Number(entry.nextAttemptAt || 0) > now()) continue;
+        if (
+          entry.entity === 'order_edit' &&
+          !entry.reviewed &&
+          now() - Date.parse(entry.createdAt) > STALE_ORDER_EDIT_MS
+        ) {
+          queue = queue.map((row) =>
+            row.id === entry.id
+              ? {
+                  ...row,
+                  status: 'failed',
+                  nextAttemptAt: null,
+                  error:
+                    'This booking edit is old and was never saved. Open the booking first: Retry puts this old copy over whatever is there now, Remove discards it.',
+                }
+              : row
+          );
+          persist();
+          continue;
+        }
         try {
           const overrides = retryOverrides.get(entry.id) || {};
           retryOverrides.delete(entry.id);
@@ -332,6 +398,9 @@ export function createDeliverySettlementSyncQueue(options) {
           );
           state.lastError = message;
           persist();
+          if (!transient) continue;
+          // One action the server keeps failing on must not hold up the rest for good.
+          if (responseStatus(error) >= 500 && retryCount >= MAX_HOLDING_RETRIES) continue;
           break;
         }
       }
@@ -364,7 +433,7 @@ export function createDeliverySettlementSyncQueue(options) {
     queue = queue.map((entry) => {
       if (entry.id !== id || !entryMatchesScope(entry, scope)) return entry;
       found = true;
-      return { ...entry, status: 'pending', error: null, nextAttemptAt: now() };
+      return { ...entry, status: 'pending', reviewed: true, error: null, nextAttemptAt: now() };
     });
     if (!found) return snapshot();
     if (overrides && Object.keys(overrides).length) retryOverrides.set(id, { ...overrides });
@@ -383,11 +452,26 @@ export function createDeliverySettlementSyncQueue(options) {
     return true;
   };
 
+  /**
+   * Whether a new action has to queue behind an earlier one. Refuses it outright when an earlier
+   * change to the same record was rejected: queueing there would look saved and never be.
+   */
+  const mustWait = (entityId, id, scope) => {
+    const earlier = queue.filter((entry) => entryMatchesScope(entry, scope) && entry.id !== id);
+    const sameRecord = earlier.filter((entry) => String(entry.entityId) === String(entityId));
+    const rejected = sameRecord.find((entry) => entry.status === 'failed');
+    if (rejected) throw earlierChangeUnsaved(rejected);
+    return (
+      sameRecord.length > 0 ||
+      earlier.some((_entry, index) => isOnItsWay(earlier, index))
+    );
+  };
+
   const submitOrQueueSettlement = async (orderId, payload, metadata = {}) => {
     const scope = { ...currentScope() };
     payload = clonePayload(payload);
     assertQueueIdentity(queue.find((entry) => entry.id === payload.idempotency_key), 'delivery_settlement', orderId, payload, scope);
-    const blocked = queue.some((entry) => entryMatchesScope(entry, scope));
+    const blocked = mustWait(orderId, payload.idempotency_key, scope);
     const entry = enqueueSettlement(orderId, payload, metadata, scope);
     if (!state.online || blocked) {
       scheduleRetry();
@@ -408,16 +492,21 @@ export function createDeliverySettlementSyncQueue(options) {
       persist();
       return { queued: false, response };
     } catch (error) {
-      const transient = isTransientSettlementSyncError(error);
+      if (!isTransientSettlementSyncError(error)) {
+        // Nothing was saved and the person is still on the screen with the reason: they correct
+        // it there. Keeping the rejected copy would only get in the way of the corrected one.
+        queue = queue.filter((row) => row.id !== entry.id);
+        persist();
+        throw error;
+      }
       const retryCount = Number(entry.retryCount || 0) + 1;
       const message = errorMessage(error);
       queue = queue.map((row) => row.id === entry.id ? {
-        ...row, status: transient ? 'pending' : 'failed', retryCount, error: message,
-        nextAttemptAt: transient ? now() + settlementRetryDelay(retryCount, retryDelays) : null,
+        ...row, status: 'pending', retryCount, error: message,
+        nextAttemptAt: now() + settlementRetryDelay(retryCount, retryDelays),
       } : row);
       state.lastError = message;
       persist();
-      if (!transient) throw error;
       return { queued: true, response: null };
     } finally {
       directSubmissions.delete(entry.id);
@@ -433,6 +522,7 @@ export function createDeliverySettlementSyncQueue(options) {
     if (entity === 'checklist_command') {
       const previous = queue.find((entry) => entry.entity === entity && entry.entityId === entityId && entryMatchesScope(entry, scope));
       if (previous) {
+        if (previous.status === 'failed') throw earlierChangeUnsaved(previous);
         if (previous.id !== payload.idempotency_key) {
           const error = new Error('This booking already has a saved checklist action. Review or sync it before submitting another.');
           error.response = { status: 409 };
@@ -441,7 +531,7 @@ export function createDeliverySettlementSyncQueue(options) {
         return { queued: true, response: null };
       }
     }
-    const blocked = queue.some((entry) => entryMatchesScope(entry, scope));
+    const blocked = mustWait(entityId, payload.idempotency_key, scope);
     const entry = enqueueCommand(entity, entityId, payload, metadata, scope);
     if (!state.online || blocked) {
       scheduleRetry();

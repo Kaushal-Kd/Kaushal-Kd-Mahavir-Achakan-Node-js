@@ -62,13 +62,19 @@ export async function fetchAllReportRows(reportFn, baseParams = {}) {
  * }} opts
  */
 export async function runTablePdfExport(opts) {
-  const { filename, title, subtitle, columns, rows, summary, footerTotals } = opts;
+  const { filename, title, subtitle, columns, rows, summary, footerTotals, orientation } = opts;
   if (!rows?.length) {
     toast.warning('No data to export');
     return;
   }
   const { downloadTablePdf } = await import('../utils/tablePdf.js');
-  downloadTablePdf(filename, columns, rows, { title, subtitle, summary, footerTotals });
+  downloadTablePdf(filename, columns, rows, {
+    title,
+    subtitle,
+    summary,
+    footerTotals,
+    ...(orientation ? { orientation } : {}),
+  });
   toast.success('PDF downloaded');
 }
 
@@ -81,13 +87,19 @@ export async function runTablePdfExport(opts) {
  * }} opts
  */
 export async function runTablePdfPrint(opts) {
-  const { title, subtitle, columns, rows, summary, footerTotals } = opts;
+  const { title, subtitle, columns, rows, summary, footerTotals, orientation } = opts;
   if (!rows?.length) {
     toast.warning('No data to print');
     return;
   }
   const { printTablePdf } = await import('../utils/tablePdf.js');
-  printTablePdf(columns, rows, { title, subtitle, summary, footerTotals });
+  printTablePdf(columns, rows, {
+    title,
+    subtitle,
+    summary,
+    footerTotals,
+    ...(orientation ? { orientation } : {}),
+  });
 }
 
 /**
@@ -102,9 +114,9 @@ export async function runTablePdfPrint(opts) {
  * }} opts
  */
 export async function exportFilteredListPdf(opts) {
-  const { listFn, listParams = {}, columns, title, filename, subtitle } = opts;
+  const { listFn, listParams = {}, columns, title, filename, subtitle, orientation } = opts;
   const rows = await fetchAllPages(listFn, omitPagination(listParams));
-  await runTablePdfExport({ filename, title, subtitle, columns, rows });
+  await runTablePdfExport({ filename, title, subtitle, columns, rows, orientation });
 }
 
 /**
@@ -117,9 +129,9 @@ export async function exportFilteredListPdf(opts) {
  * }} opts
  */
 export async function exportFilteredListPrint(opts) {
-  const { listFn, listParams = {}, columns, title, subtitle } = opts;
+  const { listFn, listParams = {}, columns, title, subtitle, orientation } = opts;
   const rows = await fetchAllPages(listFn, omitPagination(listParams));
-  await runTablePdfPrint({ title, subtitle, columns, rows });
+  await runTablePdfPrint({ title, subtitle, columns, rows, orientation });
 }
 
 /**

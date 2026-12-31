@@ -6,6 +6,7 @@ import BookingBillLink from './BookingBillLink.jsx';
 import Badge from '../ui/Badge.jsx';
 import Button from '../ui/Button.jsx';
 import TableHeaderLabel from '../ui/TableHeaderLabel.jsx';
+import { formatBillBookNo } from '../../lib/billBookNoColumn.js';
 
 const STATUS_TONE = {
   booked: 'yellow',
@@ -54,6 +55,9 @@ const ProductHistoryTable = ({ rows, loading, fetchError, onEdit }) => {
               <TableHeaderLabel>Bill No.</TableHeaderLabel>
             </th>
             <th className="text-left">
+              <TableHeaderLabel>Bill Book No.</TableHeaderLabel>
+            </th>
+            <th className="text-left">
               <TableHeaderLabel>Status</TableHeaderLabel>
             </th>
             <th className="text-left">
@@ -90,6 +94,7 @@ const ProductHistoryTable = ({ rows, loading, fetchError, onEdit }) => {
               <td className="px-3 py-2 font-mono">
                 <BookingBillLink orderId={r.order_id}>{r.bill_no}</BookingBillLink>
               </td>
+              <td className="px-3 py-2 font-mono">{formatBillBookNo(r) || '—'}</td>
               <td className="px-3 py-2">
                 <Badge tone={STATUS_TONE[r.status] || 'gray'}>
                   {String(r.status || '').replace(/_/g, ' ')}
@@ -139,6 +144,7 @@ ProductHistoryTable.propTypes = {
       order_id: PropTypes.string.isRequired,
       order_item_id: PropTypes.string.isRequired,
       bill_no: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+      bill_book_no: PropTypes.string,
       status: PropTypes.string,
       pickup_date: PropTypes.string,
       delivery_time: PropTypes.string,

@@ -69,7 +69,15 @@ export default async function draftRoutes(fastify) {
     return { ok: true };
   });
 
-  fastify.post('/bulk-delete', async (request) => {
+  // Naming the drafts is routine clean-up (a cart that became a booking). Without ids it empties
+  // the shared list for the whole shop, so it needs the same password as deleting one row.
+  const passwordToClearAll = async (request, reply) => {
+    const ids = request.body?.ids;
+    if (Array.isArray(ids) && ids.length > 0) return undefined;
+    return fastify.requireShopAdminPassword(request, reply);
+  };
+
+  fastify.post('/bulk-delete', { preHandler: passwordToClearAll }, async (request) => {
     const body = request.body || {};
     const onlyMine = Boolean(body.mine);
     const removed = await deleteDrafts(request.shopId, {

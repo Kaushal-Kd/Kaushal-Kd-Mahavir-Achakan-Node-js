@@ -150,6 +150,13 @@
   .order-checklist-table .table tbody td.checklist-item-cell {
     @apply align-top whitespace-normal;
   }
+  .order-checklist-table .table tbody tr.checklist-product-row,
+  .order-checklist-table .table tbody tr.checklist-product-row:hover {
+    @apply bg-gray-100;
+  }
+  .order-checklist-table .table tbody tr.checklist-group-start td {
+    @apply border-t-2 border-t-gray-300;
+  }
   .order-checklist-table .table tbody tr.checklist-accessory-row td {
     @apply py-1;
   }

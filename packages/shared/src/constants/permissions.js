@@ -191,6 +191,11 @@ export const SENSITIVE_PERMISSION_TARGETS = Object.freeze([
     label: 'Purchase / cost price of products & accessories',
   },
   {
+    key: 'sensitive.cashbook_group_summary',
+    label: 'Daily Cashbook: Account group summary only (Bank / Cash income, expense, net)',
+    defaultAllowed: false,
+  },
+  {
     key: 'sensitive.finance_totals',
     label:
       'Finance Report totals: Daily Cashbook group summary & day totals, Income/Expense totals, Pending Bills totals, GST totals',
@@ -237,6 +242,7 @@ export function withRoleSensitiveLimits(userPermissions, rolePermissions) {
 }
 
 export const FINANCE_TOTALS_PERMISSION_KEY = 'sensitive.finance_totals';
+export const CASHBOOK_GROUP_SUMMARY_PERMISSION_KEY = 'sensitive.cashbook_group_summary';
 
 export const ALL_PERMISSION_MODULES = Object.freeze([
   ...ALL_MODULES,
@@ -540,4 +546,16 @@ export function incomeExpenseReportSides(user, action = ACTIONS.VIEW) {
  */
 export function canSeeFinanceTotals(user) {
   return hasPermission(user, FINANCE_TOTALS_PERMISSION_KEY, ACTIONS.VIEW);
+}
+
+/**
+ * The "Account group summary" card on Daily Cashbook. Part of the finance totals, and can also
+ * be ticked by itself so a manager gets this card without the other report totals.
+ * @param {{ role?: string, permissions?: object|string } | null | undefined} user
+ */
+export function canSeeCashbookGroupSummary(user) {
+  return (
+    canSeeFinanceTotals(user) ||
+    hasPermission(user, CASHBOOK_GROUP_SUMMARY_PERMISSION_KEY, ACTIONS.VIEW)
+  );
 }

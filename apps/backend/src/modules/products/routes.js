@@ -96,7 +96,6 @@ export default async function productRoutes(fastify) {
       categoryId: query.category_id || null,
       number: query.number,
       excludeProductId: query.exclude_id || null,
-      size: query.size ?? '',
     });
     return { ok: true, data };
   });

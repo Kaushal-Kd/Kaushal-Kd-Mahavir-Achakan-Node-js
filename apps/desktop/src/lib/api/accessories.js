@@ -1,8 +1,13 @@
 import { api, unwrap } from '../api.js';
+import { listAllPages } from '../listAllPages.js';
 import { deleteWithAdminPassword } from './deleteWithAdminPassword.js';
 
+const list = (params) => api.get('/accessories', { params }).then(unwrap);
+
 export const accessoriesApi = {
-  list: (params) => api.get('/accessories', { params }).then(unwrap),
+  list,
+  /** Every matching accessory, not just the first page. */
+  listAll: (params) => listAllPages(list, params),
   get: (id) => api.get(`/accessories/${id}`).then(unwrap),
   create: (payload) => api.post('/accessories', payload).then(unwrap),
   update: (id, payload) => api.put(`/accessories/${id}`, payload).then(unwrap),

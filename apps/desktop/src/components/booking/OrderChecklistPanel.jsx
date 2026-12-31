@@ -52,7 +52,7 @@ export const CHECKLIST_STAGES_ACCESSORY = CHECKLIST_STAGE_KEYS_ACCESSORY.map((ke
 }));
 
 const STAGES = CHECKLIST_STAGES;
-const CHECKLIST_COL_COUNT = 5 + STAGES.length;
+const CHECKLIST_COL_COUNT = 6 + STAGES.length;
 const GIVEN_WITH_RENT_LOCKED_TITLE = 'Given with rent — completed at booking';
 
 /** Desktop-only table wrapper — mobile uses cards, never these rules. */
@@ -476,6 +476,7 @@ function ChecklistRow({
 }) {
   const rowKey = checklistRowKey(itemType, row.id);
   const saleRow = isSale || saleHighlight;
+  const isProduct = itemType === 'item';
   const salesPersonName = resolveLineSalesPersonName(row, itemType, order);
   const rowStageKeys = getChecklistStageKeys(itemType, { isSale: saleRow });
   const rowStageDefs = rowStageKeys.map((key) => ({
@@ -487,14 +488,24 @@ function ChecklistRow({
     checked: !!stageDraft?.[rowKey]?.[s.key],
   }));
   const warningClass = checklistRowWarningClass(row.next_booking_alert);
-  const imgSize = dense ? (nested ? 'w-5 h-5' : 'w-6 h-6') : nested ? 'w-7 h-7' : 'w-8 h-8';
+  const imgSize = dense
+    ? isProduct
+      ? 'w-8 h-8'
+      : 'w-5 h-5'
+    : isProduct
+      ? 'w-11 h-11'
+      : 'w-7 h-7';
   const billingSubtitle = itemType === 'accessory' ? formatAccessoryGivenStatusLabel(row) : null;
   const accessoryMeta = itemType === 'accessory' ? buildAccessoryChecklistMeta(row) : null;
   const showAccessoryRentTag =
     itemType === 'accessory' && String(row.type || 'rent').toLowerCase() === 'sell';
 
   const itemInfo = (
-    <div className={`flex items-start gap-1 min-w-0 leading-tight ${nested ? 'pl-2' : ''}`}>
+    <div
+      className={`flex items-start min-w-0 leading-tight ${isProduct ? 'gap-2' : 'gap-1'} ${
+        nested ? 'ml-4 border-l-2 border-gray-300 pl-2' : ''
+      }`}
+    >
       <SmartImage
         src={row.main_image || row.image || row.image_url || row.photo || ''}
         alt={row.name_snapshot}
@@ -535,7 +546,9 @@ function ChecklistRow({
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-1 min-w-0">
-              <span className={`font-medium break-words ${dense ? 'text-[11px]' : 'text-sm'}`}>
+              <span
+                className={`font-bold break-words text-gray-900 ${dense ? 'text-[13px]' : 'text-base leading-snug'}`}
+              >
                 {row.name_snapshot}
               </span>
               {saleHighlight ? (
@@ -661,7 +674,9 @@ function ChecklistRow({
   if (variant === 'card') {
     return (
       <div
-        className={`rounded-lg border border-gray-200 bg-surface p-3 shadow-card space-y-3 ${warningClass} ${
+        className={`rounded-lg border p-3 shadow-card space-y-3 ${
+          isProduct ? 'border-gray-300 bg-gray-100' : 'border-gray-200 bg-surface'
+        } ${warningClass} ${
           nested ? 'ml-3 border-l-4 border-l-brand/30' : ''
         } ${saleRow ? 'bg-brand-light/20' : saleHighlight && !nested ? 'bg-brand-light/30' : ''}`}
       >
@@ -710,7 +725,9 @@ function ChecklistRow({
 
   return (
     <tr
-      className={`${warningClass} ${nested ? 'checklist-accessory-row bg-gray-50/60' : ''} ${
+      className={`${warningClass} ${isProduct ? 'checklist-product-row' : ''} ${
+        nested ? 'checklist-accessory-row' : 'checklist-group-start'
+      } ${
         saleRow ? 'bg-brand-light/20' : saleHighlight && !nested ? 'bg-brand-light/30' : ''
       }`}
     >

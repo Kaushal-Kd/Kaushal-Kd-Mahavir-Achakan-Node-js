@@ -19,6 +19,7 @@ import {
   isImageCropCancelled,
   prepareSingleImageForUpload,
 } from '../../services/imagePickWithCrop.js';
+import { rememberCustomerEdit } from '../../lib/customerEditReturn.js';
 import { invalidateCustomersDomain } from '../../lib/queryInvalidation.js';
 import { toast } from '../../stores/uiStore.js';
 
@@ -139,7 +140,8 @@ const CustomerFormPage = () => {
 
   const mutation = useMutation({
     mutationFn: (body) => (isEdit ? customersApi.update(id, body) : customersApi.create(body)),
-    onSuccess: async () => {
+    onSuccess: async (res) => {
+      if (isEdit && returnTo.startsWith('/booking/')) rememberCustomerEdit(res?.data);
       toast.success(isEdit ? 'Customer updated' : 'Customer created');
       await invalidateCustomersDomain(queryClient, { customerId: isEdit ? id : undefined });
       navigate(returnTo || '/customers');

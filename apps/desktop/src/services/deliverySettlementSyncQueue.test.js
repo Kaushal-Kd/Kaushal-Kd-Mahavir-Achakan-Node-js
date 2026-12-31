@@ -204,21 +204,22 @@ test('earlier return backoff blocks later future delivery until return sync succ
   harness.service.destroy();
 });
 
-test('review-required earlier command blocks later actions and timers until explicitly removed', async () => {
+test('a rejected action holds up only later actions on the same booking', async () => {
   const harness = createHarness({ online: false });
   harness.setSubmitReturn(async () => { throw httpError(409, 'return needs review'); });
   await harness.service.submitOrQueueReturnSettlement('source-order', { ...payload, idempotency_key: 'review-return' });
-  await harness.service.submitOrQueueDeliverySettlement('future-order', { ...payload, idempotency_key: 'later-delivery' });
+  await harness.service.submitOrQueueDeliverySettlement('source-order', { ...payload, idempotency_key: 'same-booking' });
+  await harness.service.submitOrQueueDeliverySettlement('future-order', { ...payload, idempotency_key: 'other-booking' });
   harness.service.setOnline(true);
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(harness.calls.length, 0);
+  assert.deepEqual(harness.calls.map((call) => call.orderId), ['future-order']);
   assert.equal(harness.timers.size, 0, 'blocked later work must not create a zero-delay retry loop');
   assert.match(harness.service.getEntries()[1].blockedReason, /reviewed/);
-  await harness.service.retry('later-delivery');
-  assert.equal(harness.calls.length, 0, 'retrying later work cannot skip unresolved earlier work');
+  await harness.service.retry('same-booking');
+  assert.equal(harness.calls.length, 1, 'retrying later work cannot skip unresolved earlier work');
   assert.equal(harness.service.remove('review-return'), true);
   await harness.service.sync();
-  assert.equal(harness.calls.length, 1);
+  assert.deepEqual(harness.calls.map((call) => call.orderId), ['future-order', 'source-order']);
   harness.service.destroy();
 });
 
@@ -246,15 +247,62 @@ test('online return is durably saved before dispatch and later delivery cannot b
   harness.service.destroy();
 });
 
-test('online commands also wait behind a review-required action', async () => {
+test('a save the server rejects leaves nothing behind to block the corrected save', async () => {
   const harness = createHarness();
-  harness.setSubmitReturn(async () => { throw httpError(409, 'stale return'); });
-  await assert.rejects(harness.service.submitOrQueueReturnSettlement('source-order', { ...payload, idempotency_key: 'failed-return' }), /stale return/);
+  harness.setSubmitOrderEdit(async () => { throw httpError(400, 'Product not available'); });
+  await assert.rejects(harness.service.submitOrderEdit('order-1', { ...payload, idempotency_key: 'first-try' }), /not available/);
+  assert.equal(harness.service.getEntries().length, 0);
+  harness.setSubmitOrderEdit(async () => ({ ok: true }));
+  const corrected = await harness.service.submitOrderEdit('order-1', { ...payload, idempotency_key: 'corrected' });
+  assert.equal(corrected.queued, false);
+  const other = await harness.service.submitOrderEdit('order-2', { ...payload, idempotency_key: 'other' });
+  assert.equal(other.queued, false);
+  assert.equal(harness.orderEditCalls.length, 3);
+  harness.service.destroy();
+});
+
+test('an old rejected edit stops a new edit of that booking with a reason, and no other booking', async () => {
+  const harness = createHarness({ online: false });
+  harness.setSubmitOrderEdit(async () => { throw httpError(400, 'Product not available'); });
+  await harness.service.submitOrderEdit('order-1', { ...payload, idempotency_key: 'old' }, { orderNumber: 'M-0044' });
+  harness.service.setOnline(true);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(harness.service.getEntries()[0].status, 'failed');
-  const delivery = await harness.service.submitOrQueueDeliverySettlement('future-order', { ...payload, idempotency_key: 'blocked-delivery' });
-  assert.equal(delivery.queued, true);
-  assert.equal(harness.calls.length, 0);
-  assert.equal(harness.timers.size, 0);
+  harness.setSubmitOrderEdit(async () => ({ ok: true }));
+  await assert.rejects(
+    harness.service.submitOrderEdit('order-1', { ...payload, idempotency_key: 'new' }),
+    (error) => error.code === 'EARLIER_CHANGE_UNSAVED' && /M-0044.*Product not available/.test(error.message)
+  );
+  assert.equal(harness.service.getEntries().length, 1, 'the refused edit is not queued out of sight');
+  assert.equal((await harness.service.submitOrderEdit('order-2', { ...payload, idempotency_key: 'two' })).queued, false);
+  harness.service.destroy();
+});
+
+test('an action the server keeps failing on stops holding up the others', async () => {
+  const harness = createHarness();
+  harness.setSubmitReturn(async () => { throw httpError(500, 'server error'); });
+  await harness.service.submitOrQueueReturnSettlement('order-1', { ...payload, idempotency_key: 'poison' });
+  assert.equal((await harness.service.submitOrQueueDeliverySettlement('order-2', { ...payload, idempotency_key: 'waits' })).queued, true);
+  await harness.service.sync();
+  await harness.service.sync();
+  assert.equal(harness.calls.length, 1, 'the waiting delivery went through');
+  assert.deepEqual(harness.service.getEntries().map((entry) => entry.id), ['poison']);
+  harness.service.destroy();
+});
+
+test('a booking edit that waited past 12 hours is not applied over newer changes', async () => {
+  const harness = createHarness({ online: false });
+  await harness.service.submitOrderEdit('order-1', { ...payload, idempotency_key: 'old-edit' });
+  await harness.service.submitOrQueueDeliverySettlement('order-2', { ...payload, idempotency_key: 'delivery' });
+  harness.advance(13 * 60 * 60 * 1000);
+  harness.service.setOnline(true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(harness.orderEditCalls.length, 0);
+  assert.equal(harness.calls.length, 1, 'only booking edits go stale');
+  assert.match(harness.service.getEntries()[0].error, /old and was never saved/);
+  await harness.service.retry('old-edit');
+  assert.equal(harness.orderEditCalls.length, 1, 'it is sent when the user asks for it');
+  assert.equal(harness.service.getEntries().length, 0);
   harness.service.destroy();
 });
 
