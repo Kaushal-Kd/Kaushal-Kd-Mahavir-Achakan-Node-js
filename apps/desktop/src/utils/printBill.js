@@ -14,6 +14,11 @@ import { useShopStore } from '../stores/shopStore.js';
 import { customOrderToBillOrder } from '../lib/customOrderBill.js';
 import { ordersApi } from '../lib/api/orders.js';
 import { saleToBillOrder } from '../lib/saleBill.js';
+import {
+  getCachedBillNotes,
+  invalidateBillNotesCache,
+  setCachedBillNotes,
+} from './billNotesCache.js';
 import { mergeTemplate, prepareOrderForBill, renderBillHtml } from './billTemplates.js';
 import { preparePrintedBill } from './billPrintFit.js';
 import {
@@ -102,30 +107,22 @@ function getShopHeaderFromStore() {
 
 let cachedDefault = null;
 let cachedShopId = null;
-let cachedBillNotesHtml = null;
-let cachedBillNotesShopId = null;
 
 /** Shop-wide HTML bill notes from App Settings → BILL_NOTES. */
 export async function fetchShopBillNotesHtml() {
   const shopId = useShopStore.getState().selectedShopId;
   if (!shopId) return '';
-  if (cachedBillNotesShopId === shopId && cachedBillNotesHtml !== null) {
-    return cachedBillNotesHtml;
-  }
+  const cachedNotes = getCachedBillNotes(shopId);
+  if (cachedNotes !== null) return cachedNotes;
   try {
     const res = await configurationsApi.getAppSettings();
     const row = (res?.data?.items || []).find((i) => i.key === 'BILL_NOTES');
-    cachedBillNotesHtml = String(row?.value || '');
-    cachedBillNotesShopId = shopId;
-    return cachedBillNotesHtml;
+    const html = String(row?.value || '');
+    setCachedBillNotes(shopId, html);
+    return html;
   } catch {
     return '';
   }
-}
-
-export function invalidateBillNotesCache() {
-  cachedBillNotesHtml = null;
-  cachedBillNotesShopId = null;
 }
 
 export async function getDefaultBillTemplate() {

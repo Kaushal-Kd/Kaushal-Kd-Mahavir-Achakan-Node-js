@@ -1,4 +1,4 @@
-import { invalidateBillNotesCache } from '../utils/printBill.js';
+import { invalidateBillNotesCache } from '../utils/billNotesCache.js';
 
 import { queryKeys } from './queryKeys.js';
 
