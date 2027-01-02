@@ -308,7 +308,7 @@ const SecurityDueList = () => {
       <SummaryStripDue summary={summary} />
 
       <div className="card p-3 mb-3 overflow-x-auto">
-        <div className="flex flex-nowrap items-center gap-2 w-full min-w-max">
+        <div className="flex flex-nowrap items-center gap-2 w-full min-w-max phone:min-w-0 phone:flex-wrap">
           <div className="w-52 min-w-[12rem] shrink-0">
             <label htmlFor="sec-due-search" className="sr-only">
               Search
@@ -327,7 +327,7 @@ const SecurityDueList = () => {
               />
             </div>
           </div>
-          <div className="w-44 shrink-0">
+          <div className="w-44 shrink-0 phone:w-full">
             <Select
               label=""
               value={amountFilter}
@@ -344,7 +344,7 @@ const SecurityDueList = () => {
               ]}
             />
           </div>
-          <div className="w-28 shrink-0 min-w-0">
+          <div className="w-28 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Input
               id="sec-due-date-from"
               label=""
@@ -361,7 +361,7 @@ const SecurityDueList = () => {
               }}
             />
           </div>
-          <div className="w-28 shrink-0 min-w-0">
+          <div className="w-28 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Input
               id="sec-due-date-to"
               label=""

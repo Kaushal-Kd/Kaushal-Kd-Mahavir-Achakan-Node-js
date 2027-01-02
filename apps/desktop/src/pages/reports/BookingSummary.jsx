@@ -181,7 +181,7 @@ const BookingSummary = () => {
           </p>
 
           <Card className="overflow-x-auto border border-gray-200">
-            <table className="table min-w-[640px] text-sm">
+            <table className="table phone-cards min-w-[640px] text-sm">
               <thead>
                 <tr>
                   <th className="text-left">{byMonth ? 'Month' : 'Date'}</th>

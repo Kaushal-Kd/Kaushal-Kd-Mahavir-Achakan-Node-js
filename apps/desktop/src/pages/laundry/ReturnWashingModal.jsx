@@ -323,7 +323,7 @@ const ReturnWashingModal = ({ jobId, onClose }) => {
                   <p className="text-xs text-gray-500 py-3 text-center">No products match your filters.</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="table w-full text-[11px] min-w-[52rem]">
+                    <table className="table phone-cards w-full text-[11px] min-w-[52rem]">
                       <thead className="sticky top-0 bg-gray-50 border-b border-gray-200 z-[1]">
                         <tr className="h-7">
                           <th className="px-1.5 w-8 text-center">
@@ -433,7 +433,7 @@ const ReturnWashingModal = ({ jobId, onClose }) => {
                 <p className="text-xs text-gray-500 py-3 text-center">No accessories in this job.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="table w-full text-[11px]">
+                  <table className="table phone-cards w-full text-[11px]">
                       <thead className="sticky top-0 bg-gray-50 border-b border-gray-200">
                         <tr className="h-7">
                           <th className="px-1.5 w-8 text-center">

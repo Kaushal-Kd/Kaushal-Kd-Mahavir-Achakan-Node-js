@@ -212,7 +212,7 @@ const ViewLaundryJobPage = () => {
                 Category wash rates
               </h3>
               <div className="border border-gray-200 rounded overflow-auto">
-                <table className="table w-full text-[11px]">
+                <table className="table phone-cards w-full text-[11px]">
                   <thead>
                     <tr className="bg-gray-50">
                       <th className="text-left px-2">
@@ -256,7 +256,7 @@ const ViewLaundryJobPage = () => {
               <p className="text-gray-500 py-2">No products in this job.</p>
             ) : (
               <div className="border border-gray-200 rounded overflow-auto">
-                <table className="table w-full text-[11px] min-w-[48rem]">
+                <table className="table phone-cards w-full text-[11px] min-w-[48rem]">
                   <thead className="bg-gray-50">
                     <tr>
                       <th className="px-2 w-10" />
@@ -357,7 +357,7 @@ const ViewLaundryJobPage = () => {
               <p className="text-gray-500 py-2">No accessories in this job.</p>
             ) : (
               <div className="border border-gray-200 rounded overflow-auto">
-                <table className="table w-full text-[11px]">
+                <table className="table phone-cards w-full text-[11px]">
                   <thead className="bg-gray-50">
                     <tr>
                       <th className="text-left px-2">

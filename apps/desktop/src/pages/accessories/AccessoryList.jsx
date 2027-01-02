@@ -885,7 +885,7 @@ const AccessoryList = () => {
           <div className="card p-1.5 mb-2 flex flex-wrap items-center gap-1.5">
             <Search size={14} className="text-gray-400 shrink-0" />
             <input
-              className="flex-1 min-w-[8rem] outline-none text-xs"
+              className="flex-1 min-w-[8rem] outline-none text-xs phone:h-9 phone:basis-[calc(100%-2rem)] phone-wide:basis-40"
               placeholder="Search code or name…"
               value={search}
               onChange={(e) => {

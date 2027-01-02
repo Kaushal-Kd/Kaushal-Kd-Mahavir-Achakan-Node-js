@@ -134,7 +134,7 @@ export default function CustomOrderTrialRemindersCard() {
             shouldScroll && 'max-h-80 overflow-y-auto'
           )}
         >
-          <table className="table w-full text-sm table-fixed min-w-[800px]">
+          <table className="table phone-cards w-full text-sm table-fixed min-w-[800px]">
             <thead className="sticky top-0 z-[1]">
               <tr>
                 <th className={`text-left ${CELL} w-[12%]`}>

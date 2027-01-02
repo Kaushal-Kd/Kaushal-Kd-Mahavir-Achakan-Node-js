@@ -51,7 +51,7 @@ function TransactionLogTable({ rows, variant, paymentAccountMap, securityAccount
 
   return (
     <div className="table-wrap">
-      <table className="table text-xs">
+      <table className="table phone-cards text-xs">
         <thead>
           <tr>
             <th>

@@ -323,8 +323,8 @@ const SecurityTransactionList = () => {
       <SummaryStripSecurity summary={summary} />
 
       <div className="card relative z-20 p-3 mb-3 overflow-visible">
-        <div className="flex flex-nowrap items-center gap-2 w-full min-w-max">
-          <div className="w-44 min-w-[9rem] shrink-0">
+        <div className="flex flex-nowrap items-center gap-2 w-full min-w-max phone:min-w-0 phone:flex-wrap">
+          <div className="w-44 min-w-[9rem] shrink-0 phone:w-full">
             <label htmlFor="sec-txn-search" className="sr-only">
               Search
             </label>
@@ -342,7 +342,7 @@ const SecurityTransactionList = () => {
               />
             </div>
           </div>
-          <div className="w-44 shrink-0 min-w-0">
+          <div className="w-44 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Select
               label=""
               value={view}
@@ -358,7 +358,7 @@ const SecurityTransactionList = () => {
               ]}
             />
           </div>
-          <div className="w-44 shrink-0 min-w-0">
+          <div className="w-44 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Select
               label=""
               value={securityAccountId}
@@ -369,7 +369,7 @@ const SecurityTransactionList = () => {
               options={securityAccountOptions}
             />
           </div>
-          <div className="relative w-28 shrink-0 min-w-0">
+          <div className="relative w-28 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Input
               id="sec-txn-date-from"
               label=""
@@ -386,7 +386,7 @@ const SecurityTransactionList = () => {
               }}
             />
           </div>
-          <div className="relative w-28 shrink-0 min-w-0">
+          <div className="relative w-28 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Input
               id="sec-txn-date-to"
               label=""

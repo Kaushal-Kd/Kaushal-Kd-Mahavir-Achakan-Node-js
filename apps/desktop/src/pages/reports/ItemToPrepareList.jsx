@@ -33,6 +33,7 @@ import Button from '../../components/ui/Button.jsx';
 import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
 import Input from '../../components/ui/Input.jsx';
+import PhoneFilters from '../../components/list/PhoneFilters.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Select from '../../components/ui/Select.jsx';
 import { categoriesApi } from '../../lib/api/categories.js';
@@ -675,90 +676,96 @@ const ItemToPrepareList = () => {
 
       <div className="card relative z-20 p-2 mb-3 overflow-visible">
         <div className="flex flex-wrap items-start gap-1.5">
-          <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
-            <div className="w-32 shrink-0 min-w-0">
-              <Select
-                label=""
-                value={categoryId}
-                onChange={(e) => {
+          <div className="flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 phone:basis-full phone:flex-wrap phone:overflow-visible">
+            <PhoneFilters
+              activeCount={[categoryId, pickupFrom, pickupTo, salesPersonIds.length, collectStatusFilter].filter(Boolean).length}
+              className="!mb-0 w-full"
+              panelClassName="grid grid-cols-2 gap-2 phone-wide:grid-cols-4"
+            >
+              <div className="w-32 shrink-0 min-w-0 phone:w-full">
+                <Select
+                  label=""
+                  value={categoryId}
+                  onChange={(e) => {
+                    setPage(1);
+                    setCategoryId(e.target.value);
+                  }}
+                  options={categoryOptions}
+                />
+              </div>
+              <ItemStageSalesmanFilter
+                options={salesmanFilterOptions}
+                selectedIds={salesPersonIds}
+                onChange={(ids) => {
+                  setSalesPersonIds(ids);
                   setPage(1);
-                  setCategoryId(e.target.value);
                 }}
-                options={categoryOptions}
+                loading={salesmanOptionsLoading}
               />
-            </div>
-            <ItemStageSalesmanFilter
-              options={salesmanFilterOptions}
-              selectedIds={salesPersonIds}
-              onChange={(ids) => {
-                setSalesPersonIds(ids);
-                setPage(1);
-              }}
-              loading={salesmanOptionsLoading}
-            />
-            <div className="w-28 shrink-0 min-w-0">
-              <label htmlFor="item-to-prepare-from" className="sr-only">
-                Pickup from
+              <div className="w-28 shrink-0 min-w-0 phone:w-full">
+                <label htmlFor="item-to-prepare-from" className="sr-only">
+                  Pickup from
+                </label>
+                <Input
+                  id="item-to-prepare-from"
+                  label=""
+                  type="date"
+                  placeholder="Pickup from"
+                  className="w-full min-w-0"
+                  inputClassName="text-xs py-1.5 pr-8"
+                  value={pickupFrom}
+                  max={pickupTo || undefined}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setPickupFrom(next);
+                    setPage(1);
+                    if (pickupTo && next && pickupTo < next) setPickupTo('');
+                  }}
+                />
+              </div>
+              <div className="w-28 shrink-0 min-w-0 phone:w-full">
+                <label htmlFor="item-to-prepare-to" className="sr-only">
+                  Pickup to
+                </label>
+                <Input
+                  id="item-to-prepare-to"
+                  label=""
+                  type="date"
+                  placeholder="Pickup to"
+                  panelAlign="end"
+                  className="w-full min-w-0"
+                  inputClassName="text-xs py-1.5 pr-8"
+                  value={pickupTo}
+                  min={pickupFrom || undefined}
+                  onChange={(e) => {
+                    setPickupTo(e.target.value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+              <div className="w-36 shrink-0 min-w-0 phone:w-full">
+                <Select
+                  label=""
+                  value={collectStatusFilter}
+                  onChange={(e) => {
+                    setCollectStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  options={COLLECT_STATUS_FILTER_OPTIONS}
+                />
+              </div>
+              <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-gray-200 bg-white text-[11px] text-gray-700 cursor-pointer hover:bg-gray-50 select-none shrink-0">
+                <input
+                  type="checkbox"
+                  className="h-3.5 w-3.5 accent-brand"
+                  checked={printSlip}
+                  onChange={(e) => setPrintSlip(e.target.checked)}
+                />
+                Print slip
               </label>
-              <Input
-                id="item-to-prepare-from"
-                label=""
-                type="date"
-                placeholder="Pickup from"
-                className="w-full min-w-0"
-                inputClassName="text-xs py-1.5 pr-8"
-                value={pickupFrom}
-                max={pickupTo || undefined}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setPickupFrom(next);
-                  setPage(1);
-                  if (pickupTo && next && pickupTo < next) setPickupTo('');
-                }}
-              />
-            </div>
-            <div className="w-28 shrink-0 min-w-0">
-              <label htmlFor="item-to-prepare-to" className="sr-only">
-                Pickup to
-              </label>
-              <Input
-                id="item-to-prepare-to"
-                label=""
-                type="date"
-                placeholder="Pickup to"
-                panelAlign="end"
-                className="w-full min-w-0"
-                inputClassName="text-xs py-1.5 pr-8"
-                value={pickupTo}
-                min={pickupFrom || undefined}
-                onChange={(e) => {
-                  setPickupTo(e.target.value);
-                  setPage(1);
-                }}
-              />
-            </div>
-            <div className="w-36 shrink-0 min-w-0">
-              <Select
-                label=""
-                value={collectStatusFilter}
-                onChange={(e) => {
-                  setCollectStatusFilter(e.target.value);
-                  setPage(1);
-                }}
-                options={COLLECT_STATUS_FILTER_OPTIONS}
-              />
-            </div>
-            <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-gray-200 bg-white text-[11px] text-gray-700 cursor-pointer hover:bg-gray-50 select-none shrink-0">
-              <input
-                type="checkbox"
-                className="h-3.5 w-3.5 accent-brand"
-                checked={printSlip}
-                onChange={(e) => setPrintSlip(e.target.checked)}
-              />
-              Print slip
-            </label>
+            </PhoneFilters>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 border-l border-gray-100 pl-1.5 relative z-20 overflow-visible">
+          <div className="flex shrink-0 items-center gap-1.5 border-l border-gray-100 pl-1.5 relative z-20 overflow-visible phone:w-full phone:flex-wrap phone:border-0 phone:pl-0">
             <TableColumnPicker {...pickerProps} menuAlign="end" />
             <ListPdfToolbarButtons
               className="shrink-0"

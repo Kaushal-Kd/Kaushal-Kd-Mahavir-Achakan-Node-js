@@ -186,7 +186,7 @@ const BookingDraftActions = ({
           type="button"
           variant="secondary"
           size="sm"
-          className="h-8"
+          className={mode === 'navigate' ? 'h-8 phone:hidden' : 'h-8'}
           icon={Save}
           onClick={handleSaveDraft}
         >
@@ -206,7 +206,7 @@ const BookingDraftActions = ({
           type="button"
           variant="secondary"
           size="sm"
-          className="h-8"
+          className={mode === 'navigate' ? 'h-8 phone:hidden' : 'h-8'}
           icon={FilePlus2}
           onClick={handleNewDraft}
         >

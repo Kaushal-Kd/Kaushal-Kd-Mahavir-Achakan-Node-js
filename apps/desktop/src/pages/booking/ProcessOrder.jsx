@@ -777,7 +777,7 @@ const ProcessOrder = () => {
       <ReplacementRequirementsPanel orderId={order.id} />
       <ReplacementRequirementsPanel orderId={order.id} direction="source" />
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4 phone:grid-cols-2 phone:gap-2 phone:mb-2 phone-wide:grid-cols-4">
         <StatBox
           label="Status"
           value={
@@ -1186,7 +1186,7 @@ const StatBox = ({ label, value }) => (
 );
 
 const SummaryRow = ({ label, value }) => (
-  <div className="flex items-baseline justify-between gap-3 border-b border-gray-100 py-2 last:border-b-0">
+  <div className="flex items-baseline justify-between gap-3 border-b border-gray-100 py-2 last:border-b-0 phone:py-1.5">
     <span className="shrink-0 text-xs font-bold text-gray-700">{label}</span>
     <span className="min-w-0 text-right text-sm font-bold leading-snug text-gray-900 break-words">
       {value}

@@ -64,7 +64,7 @@ const PurchaseAccessoryStockConfirmModal = ({
       <p className="text-sm text-gray-500 py-6 text-center">Loading current stock…</p>
     ) : null}
     <div className="overflow-x-auto border border-gray-200 rounded-md">
-      <table className="table w-full text-sm">
+      <table className="table phone-cards w-full text-sm">
         <thead>
           <tr>
             <th className="text-left">

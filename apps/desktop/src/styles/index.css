@@ -285,3 +285,134 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
 }
+
+/*
+ * Phone only, upright or on its side. Same query as useIsPhone.js and the `phone:` variant.
+ * Tablets and desktops never match, so nothing here can change them.
+ */
+@media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) {
+  .layout-main {
+    padding: 0.75rem;
+    overscroll-behavior-y: contain;
+  }
+
+  /* iPhones zoom the page when a field smaller than 16px is tapped. */
+  input:not([type='checkbox'], [type='radio'], [type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  select:not([multiple]) {
+    min-height: 2.5rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .phone-record select {
+    min-height: 2.25rem;
+    height: 2.25rem;
+    font-size: 14px !important;
+  }
+
+  /* A table marked phone-cards shows each row as a card; lib/phoneTableLabels.js adds the labels. */
+  table.phone-cards,
+  table.phone-cards > tbody {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+  table.phone-cards > thead,
+  table.phone-cards > colgroup {
+    display: none;
+  }
+  table.phone-cards > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    height: auto !important;
+    padding: 0.75rem;
+    border-bottom: 1px solid #e5e7eb;
+  }
+  table.phone-cards > tbody > tr > td {
+    display: block;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  table.phone-cards > tbody > tr > td[data-label]:not([data-label=''])::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font: 500 11px/16px Inter, ui-sans-serif, system-ui, sans-serif;
+    color: #6b7280;
+  }
+  table.phone-cards > tbody > tr > td[colspan],
+  table.phone-cards > tbody > tr > td[data-phone='title'],
+  table.phone-cards > tbody > tr > td[data-phone='actions'],
+  table.phone-cards > tbody > tr > td[data-phone='wide'] {
+    grid-column: 1 / -1;
+  }
+  table.phone-cards > tbody > tr > td[data-phone='title'] {
+    order: -1;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  table.phone-cards > tbody > tr > td[data-phone='title'] .font-medium {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  table.phone-cards > tbody > tr > td[data-phone='actions'] {
+    order: 1;
+    padding-top: 0.25rem !important;
+  }
+  table.phone-cards > tbody > tr > td[data-phone='actions'] button {
+    border: 1px solid #e5e7eb;
+    border-radius: 0.375rem;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.75rem;
+    font-size: 13px;
+  }
+  table.phone-cards > tbody > tr > td[data-phone='title']::before,
+  table.phone-cards > tbody > tr > td[data-phone='actions']::before {
+    content: none !important;
+  }
+  table.phone-cards > tbody > tr > td[data-blank],
+  table.phone-cards > tbody > tr > td[data-phone='hide'] {
+    display: none;
+  }
+  table.phone-cards > tbody > tr > td > div {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin-left: 0;
+    text-align: left;
+  }
+  table.phone-cards > tbody > tr > td input:not([type='checkbox'], [type='radio']),
+  table.phone-cards > tbody > tr > td select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    min-height: 2.5rem;
+    text-align: left;
+  }
+  table.phone-cards > tbody > tr > td button {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+    justify-content: center;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) and (max-height: 500px) {
+  table.phone-cards > tbody > tr {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

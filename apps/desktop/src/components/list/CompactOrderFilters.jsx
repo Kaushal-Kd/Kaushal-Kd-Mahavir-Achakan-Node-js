@@ -4,6 +4,7 @@ import { FilterX } from 'lucide-react';
 
 import Button from '../ui/Button.jsx';
 import DatePicker from '../ui/DatePicker.jsx';
+import PhoneFilters from './PhoneFilters.jsx';
 import {
   FILTER_CARD,
   FILTER_DATE_CLASS,
@@ -24,6 +25,7 @@ const SORT_BY_OPTS = [
   { value: 'booking_date', label: 'Book' },
   { value: 'pickup_date', label: 'Pickup' },
   { value: 'return_date', label: 'Return' },
+  { value: 'bill_book_no', label: 'Bill book no.' },
 ];
 
 const DELIVERY_SORT_OPTS = [
@@ -50,7 +52,7 @@ const statusEntries = () =>
 /**
  * Compact filter row for order lists (single wrapped line, wraps on narrow screens).
  */
-const CompactOrderFilters = ({
+const OrderFilterFields = ({
   variant,
   dateField,
   onDateFieldChange,
@@ -77,7 +79,7 @@ const CompactOrderFilters = ({
   if (variant === 'delivery') {
     return (
       <div className={FILTER_CARD}>
-        <span className="text-gray-500 font-medium sm:col-span-2 lg:self-center">Refine</span>
+        <span className="text-gray-500 font-medium sm:col-span-2 lg:self-center phone:hidden">Refine</span>
         <label className={FILTER_FIELD}>
           <span className={FILTER_LABEL}>Sort by</span>
           <select
@@ -142,7 +144,7 @@ const CompactOrderFilters = ({
   if (variant === 'return') {
     return (
       <div className={FILTER_CARD}>
-        <span className="text-gray-500 font-medium sm:col-span-2 lg:self-center">Refine</span>
+        <span className="text-gray-500 font-medium sm:col-span-2 lg:self-center phone:hidden">Refine</span>
         <label className={FILTER_FIELD}>
           <span className={FILTER_LABEL}>Sort by</span>
           <select
@@ -206,7 +208,7 @@ const CompactOrderFilters = ({
 
   return (
     <div className={FILTER_CARD}>
-      <span className="text-gray-500 font-medium sm:col-span-2 lg:self-center">Filters</span>
+      <span className="text-gray-500 font-medium sm:col-span-2 lg:self-center phone:hidden">Filters</span>
       <label className={FILTER_FIELD}>
         <span className={FILTER_LABEL}>Date by</span>
         <select
@@ -283,6 +285,14 @@ const CompactOrderFilters = ({
   );
 };
 
+const CompactOrderFilters = (props) => (
+  <PhoneFilters
+    activeCount={[props.dateFrom, props.dateTo, props.status].filter(Boolean).length}
+  >
+    <OrderFilterFields {...props} />
+  </PhoneFilters>
+);
+
 CompactOrderFilters.propTypes = {
   variant: PropTypes.oneOf(['booking', 'delivery', 'return']).isRequired,
   dateField: PropTypes.string,
@@ -307,6 +317,8 @@ CompactOrderFilters.propTypes = {
   onClear: PropTypes.func.isRequired,
   disabledClear: PropTypes.bool,
 };
+
+OrderFilterFields.propTypes = CompactOrderFilters.propTypes;
 
 CompactOrderFilters.defaultProps = {
   dateField: 'booking_date',

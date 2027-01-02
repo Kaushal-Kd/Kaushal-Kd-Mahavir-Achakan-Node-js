@@ -940,7 +940,7 @@ const ProductList = () => {
                     variant="danger"
                     size="sm"
                     icon={Trash2}
-                    className="h-7 text-[11px]"
+                    className="h-7 text-[11px] phone:disabled:hidden"
                     disabled={selectedCount === 0 || bulkDeactivateBusy}
                     onClick={openBulkDeactivateModal}
                   >
@@ -955,7 +955,7 @@ const ProductList = () => {
                     variant="primary"
                     size="sm"
                     icon={CheckCircle}
-                    className="h-7 text-[11px]"
+                    className="h-7 text-[11px] phone:disabled:hidden"
                     disabled={selectedCount === 0 || bulkActivateBusy}
                     onClick={openBulkActivateModal}
                   >
@@ -969,7 +969,7 @@ const ProductList = () => {
                   variant="secondary"
                   size="sm"
                   icon={Printer}
-                  className="h-7 text-[11px]"
+                  className="h-7 text-[11px] phone:disabled:hidden"
                   disabled={selectedCount === 0}
                   onClick={handlePrintSelectedBarcodes}
                 >

@@ -598,7 +598,7 @@ function ChecklistRow({
   const stageDisabled = disabled || !stageDraft;
   const availabilityTitle = itemLineCheckboxDisabledTitle(row);
   const stageToggles = (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 phone:grid-cols-4 phone:gap-1.5">
       {stages.map((s) => {
         const receivedBlocked = s.key === 'received' && blocksReceived;
         const receivedChecked = s.key === 'received' && !!s.checked;
@@ -618,13 +618,13 @@ function ChecklistRow({
         return (
           <div
             key={s.key}
-            className={`flex flex-col gap-0.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 text-[11px] font-medium text-gray-700 ${
+            className={`flex flex-col gap-0.5 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 text-[11px] font-medium text-gray-700 phone:items-center phone:px-1 phone:text-center ${
               stageCellDisabled ? 'cursor-not-allowed opacity-60' : ''
             }`}
             title={cellTitle}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate" title={cellTitle}>
+            <div className="flex items-center justify-between gap-2 phone:flex-col-reverse phone:gap-1">
+              <span className="truncate phone:whitespace-normal phone:leading-tight" title={cellTitle}>
                 {s.label}
               </span>
               <StageCheckbox
@@ -674,7 +674,7 @@ function ChecklistRow({
   if (variant === 'card') {
     return (
       <div
-        className={`rounded-lg border p-3 shadow-card space-y-3 ${
+        className={`rounded-lg border p-3 shadow-card space-y-3 phone:space-y-2 phone:p-2.5 ${
           isProduct ? 'border-gray-300 bg-gray-100' : 'border-gray-200 bg-surface'
         } ${warningClass} ${
           nested ? 'ml-3 border-l-4 border-l-brand/30' : ''
@@ -690,7 +690,7 @@ function ChecklistRow({
             <ChecklistPriceCell row={row} isSale={saleRow} dense={dense} />
           </span>
           {salesPersonName ? (
-            <span>
+            <span className="phone:hidden">
               Salesman <strong className="text-gray-900">{salesPersonName}</strong>
             </span>
           ) : null}
@@ -705,7 +705,7 @@ function ChecklistRow({
         ) : null}
         {!saleRow && rowStageKeys.length > 0 ? (
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 mb-1.5 phone:hidden">
               Stages
             </div>
             {stageToggles}
@@ -713,7 +713,7 @@ function ChecklistRow({
         ) : null}
         {conditionBlock ? (
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500 mb-1.5 phone:hidden">
               Condition
             </div>
             {conditionBlock}
@@ -887,7 +887,7 @@ const StageCheckbox = ({ checked, onChange, disabled, dense, ariaLabel }) => (
     onClick={() => onChange(!checked)}
     aria-label={ariaLabel}
     aria-pressed={!!checked}
-    className={`${dense ? 'w-5 h-5' : 'w-6 h-6'} rounded inline-flex shrink-0 items-center justify-center border ${
+    className={`${dense ? 'w-5 h-5' : 'w-6 h-6'} rounded inline-flex shrink-0 items-center justify-center border phone:!h-9 phone:!w-9 ${
       checked ? 'bg-brand border-brand text-white' : 'border-gray-300 text-gray-300'
     } disabled:opacity-50`}
   >

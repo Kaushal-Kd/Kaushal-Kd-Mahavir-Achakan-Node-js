@@ -41,7 +41,7 @@ const SaleTransactionsModal = ({ isOpen, saleId, onClose, onAddPayment }) => {
         <div className="py-4 text-sm text-gray-500">No transactions for this sale.</div>
       ) : (
         <div className="overflow-x-auto border border-gray-200 rounded-lg">
-          <table className="table w-full text-xs">
+          <table className="table phone-cards w-full text-xs">
             <thead>
               <tr>
                 <th className="text-left">

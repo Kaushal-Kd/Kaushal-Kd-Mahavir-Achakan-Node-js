@@ -137,7 +137,13 @@ const STATUS_QUERY_MAP = {
   received: { statuses: 'partially_returned,returned,closed' },
   cancelled: { status: 'cancelled' },
 };
-const SORT_FIELD_OPTIONS = new Set(['created_at', 'booking_date', 'pickup_date', 'return_date']);
+const SORT_FIELD_OPTIONS = new Set([
+  'created_at',
+  'booking_date',
+  'pickup_date',
+  'return_date',
+  'bill_book_no',
+]);
 
 /** Columns hidden until user enables them in the column picker (per shop, persisted). */
 const BOOKING_LIST_DEFAULT_HIDDEN = [
@@ -753,6 +759,11 @@ const BookingList = () => {
     defaultHidden: BOOKING_LIST_DEFAULT_HIDDEN,
   });
 
+  const phoneExtraColumns = useMemo(
+    () => allColumns.filter((c) => c.key === 'pickup_date' || c.key === 'return_date'),
+    [allColumns]
+  );
+
   /** Every booking that matches the filters (all pages), with the columns ticked on screen. */
   const runListPdf = async (mode) => {
     const { columns, orientation } = buildBookingPdfColumnsFromView(visibleColumns);
@@ -813,7 +824,7 @@ const BookingList = () => {
       <div className="card p-1.5 mb-2 flex flex-wrap items-center gap-1.5">
         <Search size={14} className="text-gray-400 shrink-0" />
         <input
-          className="flex-1 min-w-[8rem] outline-none text-xs"
+          className="flex-1 min-w-[8rem] outline-none text-xs phone:h-9 phone:basis-[calc(100%-2rem)] phone-wide:basis-40"
           placeholder="Search order #, name, phone, whatsapp…"
           value={search}
           onChange={(e) => {
@@ -892,6 +903,8 @@ const BookingList = () => {
         emptyTitle="No bookings yet"
         emptyMessage="Create your first order to get started."
         mobileCardRender={bookingListMobileCard}
+        phoneColumnCard
+        phoneExtraColumns={phoneExtraColumns}
         visibleCount={data?.data?.length ?? 0}
         totalCount={data?.meta?.total ?? 0}
         page={data?.meta?.page ?? page}

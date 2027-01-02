@@ -25,14 +25,14 @@ const ReferenceListEditor = ({ value, onChange }) => {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">
-        <span className="label mb-0 w-52">Reference Name</span>
-        <span className="label mb-0 w-36">Reference Number</span>
+        <span className="label mb-0 w-52 phone:w-auto phone:flex-1">Reference Name</span>
+        <span className="label mb-0 w-36 phone:w-auto phone:flex-1">Reference Number</span>
       </div>
       {rows.map((row, index) => {
         const n = rows.length > 1 ? ` ${index + 1}` : '';
         return (
           <div key={index} className="flex items-center gap-2">
-            <div className="w-52 shrink-0">
+            <div className="w-52 shrink-0 phone:w-auto phone:min-w-0 phone:flex-1">
               <Input
                 aria-label={`Reference name${n}`}
                 placeholder="Name"
@@ -40,7 +40,7 @@ const ReferenceListEditor = ({ value, onChange }) => {
                 onChange={(e) => update(index, { name: e.target.value })}
               />
             </div>
-            <div className="w-36 shrink-0">
+            <div className="w-36 shrink-0 phone:w-auto phone:min-w-0 phone:flex-1">
               <Input
                 aria-label={`Reference number${n}`}
                 placeholder="10-digit mobile"

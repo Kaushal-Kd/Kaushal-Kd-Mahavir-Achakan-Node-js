@@ -677,6 +677,23 @@ async function attachProductNotesToOrders(rows) {
   for (const row of rows) row.product_notes = byOrder.get(row.id) || [];
 }
 
+const BILL_BOOK_NUMBER_SQL = "CAST(REGEXP_SUBSTR(o.bill_book_no, '[0-9]+') AS UNSIGNED)";
+
+/**
+ * Bill book numbers are text ("99", "640", "M-340"), so they sort by the number in them, with
+ * bookings that have none last. Returns the rest of the sort for the query to apply after it.
+ * @param {import('knex').Knex.QueryBuilder} qb
+ * @param {string} [sort] e.g. `-bill_book_no` or `o.bill_book_no,o.bill_no`
+ */
+export function applyBillBookNoSort(qb, sort) {
+  const [first, ...rest] = String(sort || '').split(',');
+  const match = first.trim().match(/^(-?)(?:o\.)?bill_book_no$/);
+  if (!match) return sort;
+  qb.orderByRaw(`${BILL_BOOK_NUMBER_SQL} IS NULL`);
+  qb.orderByRaw(`${BILL_BOOK_NUMBER_SQL} ${match[1] ? 'DESC' : 'ASC'}`);
+  return rest.join(',') || '-o.created_at';
+}
+
 export async function listOrders(shopId, query) {
   const qb = knex('orders as o')
     .leftJoin('customers as c', 'c.id', 'o.customer_id')
@@ -819,7 +836,7 @@ export async function listOrders(shopId, query) {
   const result = await paginate(qb, {
     page: query.page,
     per_page: query.per_page,
-    sort: query.sort || dateCol,
+    sort: applyBillBookNoSort(qb, query.sort) || dateCol,
   });
   const withNextBookingAlerts =
     query.with_next_booking_alerts !== '0' &&

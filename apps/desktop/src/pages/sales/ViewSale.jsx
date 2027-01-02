@@ -165,7 +165,7 @@ const ViewSale = () => {
         <section className="card p-3">
           <h3 className="text-xs font-semibold text-gray-900 uppercase mb-2">Items</h3>
           <div className="table-wrap">
-            <table className="table text-xs">
+            <table className="table phone-cards text-xs">
               <thead>
                 <tr>
                   <th>
@@ -232,7 +232,7 @@ const ViewSale = () => {
           <section className="card p-3">
             <h3 className="text-xs font-semibold text-gray-900 uppercase mb-2">Payments</h3>
             <div className="table-wrap">
-              <table className="table text-xs">
+              <table className="table phone-cards text-xs">
                 <thead>
                   <tr>
                     <th>

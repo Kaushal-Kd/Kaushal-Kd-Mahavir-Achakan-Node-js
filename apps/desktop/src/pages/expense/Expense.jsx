@@ -430,10 +430,10 @@ const Expense = () => {
             aria-label="Search expense entries"
           />
         </div>
-        <div className="flex items-center gap-1.5 mr-auto">
+        <div className="flex items-center gap-1.5 mr-auto phone:w-full">
           <input
             type="date"
-            className="input h-8 text-sm"
+            className="input h-8 text-sm phone:h-10 phone:min-w-0 phone:flex-1 phone:px-2"
             value={dateFrom}
             max={dateTo || undefined}
             onChange={(e) => {
@@ -445,7 +445,7 @@ const Expense = () => {
           <span className="text-gray-400 text-xs">to</span>
           <input
             type="date"
-            className="input h-8 text-sm"
+            className="input h-8 text-sm phone:h-10 phone:min-w-0 phone:flex-1 phone:px-2"
             value={dateTo}
             min={dateFrom || undefined}
             onChange={(e) => {

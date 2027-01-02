@@ -260,8 +260,8 @@ const PendingBills = () => {
       />
 
       <div className="card relative z-10 p-3 mb-3 overflow-visible">
-        <div className="flex flex-nowrap items-center gap-2 min-w-max">
-          <div className="w-44 shrink-0">
+        <div className="flex flex-nowrap items-center gap-2 min-w-max phone:min-w-0 phone:flex-wrap">
+          <div className="w-44 shrink-0 phone:w-full">
             <label htmlFor="pending-bills-search" className="sr-only">
               Search
             </label>
@@ -280,7 +280,7 @@ const PendingBills = () => {
               />
             </div>
           </div>
-          <div className="w-28 shrink-0 min-w-0">
+          <div className="w-28 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Input
               id={FROM_ID}
               label=""
@@ -294,7 +294,7 @@ const PendingBills = () => {
               }}
             />
           </div>
-          <div className="w-28 shrink-0 min-w-0">
+          <div className="w-28 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Input
               id={TO_ID}
               label=""
@@ -312,7 +312,7 @@ const PendingBills = () => {
           <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={applySearch}>
             Apply
           </Button>
-          <div className="w-32 shrink-0">
+          <div className="w-32 shrink-0 phone:w-[calc(50%-0.25rem)]">
             <Select
               aria-label="Sort pending bills by"
               value={sortBy}
@@ -324,7 +324,7 @@ const PendingBills = () => {
               ]}
             />
           </div>
-          <div className="w-32 shrink-0">
+          <div className="w-32 shrink-0 phone:w-[calc(50%-0.25rem)]">
             <Select
               aria-label="Sort direction"
               value={sortDir}

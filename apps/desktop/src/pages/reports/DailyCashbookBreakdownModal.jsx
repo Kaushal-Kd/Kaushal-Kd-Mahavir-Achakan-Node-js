@@ -17,7 +17,7 @@ function BreakdownTable({ title, rows, amountClassName, total, emptyLabel }) {
         <p className="text-xs text-gray-500 py-2">{emptyLabel}</p>
       ) : (
         <div className="overflow-x-auto border border-gray-200 rounded-md">
-          <table className="table w-full text-xs">
+          <table className="table phone-cards w-full text-xs">
             <thead>
               <tr>
                 <th className="text-left">

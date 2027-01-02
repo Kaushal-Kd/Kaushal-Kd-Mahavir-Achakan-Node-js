@@ -4,6 +4,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import OfflineBanner from '../OfflineBanner.jsx';
 import UnsavedChangesBanner from '../UnsavedChangesBanner.jsx';
 
+import PhoneTabBar from './PhoneTabBar.jsx';
 import Sidebar from './Sidebar.jsx';
 import TopBar from './TopBar.jsx';
 
@@ -12,6 +13,7 @@ import { useIdleLogout } from '../../hooks/useIdleLogout.js';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts.js';
 import { usePresenceHeartbeat } from '../../hooks/usePresenceHeartbeat.js';
 import { useReminderBrowserNotifications } from '../../hooks/useReminderBrowserNotifications.js';
+import { watchPhoneTables } from '../../lib/phoneTableLabels.js';
 import { useUIStore } from '../../stores/uiStore.js';
 
 const ContentFallback = () => (
@@ -31,6 +33,8 @@ const Layout = () => {
   const isMobileNav = useIsMobileNav();
   const mobileNavOpen = useUIStore((s) => s.mobileNavOpen);
   const closeMobileNav = useUIStore((s) => s.closeMobileNav);
+
+  useEffect(() => watchPhoneTables(), []);
 
   useEffect(() => {
     closeMobileNav();
@@ -65,6 +69,7 @@ const Layout = () => {
               <Outlet />
             </Suspense>
           </main>
+          <PhoneTabBar />
         </div>
       </div>
     </div>

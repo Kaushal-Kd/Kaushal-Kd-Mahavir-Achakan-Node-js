@@ -239,8 +239,8 @@ const BookedProductList = () => {
       />
 
       <div className="card relative z-10 p-3 mb-3 overflow-visible">
-        <div className="flex flex-nowrap items-center gap-2 min-w-max">
-          <div className="w-44 shrink-0">
+        <div className="flex flex-nowrap items-center gap-2 min-w-max phone:min-w-0 phone:flex-wrap">
+          <div className="w-44 shrink-0 phone:w-full">
             <label htmlFor="booked-product-search" className="sr-only">
               Search
             </label>
@@ -258,7 +258,7 @@ const BookedProductList = () => {
               />
             </div>
           </div>
-          <div className="w-40 shrink-0 min-w-0">
+          <div className="w-40 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Select
               label=""
               value={categoryId}
@@ -269,7 +269,7 @@ const BookedProductList = () => {
               options={categoryOptions}
             />
           </div>
-          <div className="w-36 shrink-0 min-w-0">
+          <div className="w-36 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Select
               label=""
               value={status}
@@ -280,7 +280,7 @@ const BookedProductList = () => {
               options={STATUS_BUCKET_OPTIONS}
             />
           </div>
-          <div className="w-28 shrink-0 min-w-0">
+          <div className="w-28 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Input
               id="booked-from"
               label=""
@@ -294,7 +294,7 @@ const BookedProductList = () => {
               }}
             />
           </div>
-          <div className="w-28 shrink-0 min-w-0">
+          <div className="w-28 shrink-0 min-w-0 phone:w-[calc(50%-0.25rem)]">
             <Input
               id="booked-to"
               label=""

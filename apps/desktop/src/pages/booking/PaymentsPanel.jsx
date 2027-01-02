@@ -249,7 +249,7 @@ const PaymentsPanel = ({ order, disabled, onAddPayment, onEditPayment }) => {
 
         {billPayments.length > 0 ? (
           <div className="table-wrap">
-            <table className="table text-xs">
+            <table className="table phone-cards text-xs">
               <thead>
                 <tr>
                   <th>
@@ -328,7 +328,7 @@ const PaymentsPanel = ({ order, disabled, onAddPayment, onEditPayment }) => {
 
         {securityPayments.length > 0 ? (
           <div className="table-wrap">
-            <table className="table text-xs">
+            <table className="table phone-cards text-xs">
               <thead>
                 <tr>
                   <th>

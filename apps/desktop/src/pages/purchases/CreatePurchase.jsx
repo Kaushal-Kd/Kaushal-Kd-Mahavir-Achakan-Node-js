@@ -1070,7 +1070,7 @@ const CreatePurchase = ({ mode }) => {
 
         {/* Items table */}
         <div className="border border-gray-200 rounded-lg overflow-hidden">
-          <table className="table w-full text-xs">
+          <table className="table phone-cards w-full text-xs">
             <thead>
               <tr>
                 <th className="text-left">

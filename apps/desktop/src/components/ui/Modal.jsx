@@ -132,7 +132,7 @@ const Modal = ({
 
   return createPortal(
     <div
-      className={`fixed inset-0 overflow-visible ${layerClass || 'z-50'} flex items-center justify-center p-2 sm:p-4`}
+      className={`fixed inset-0 overflow-visible ${layerClass || 'z-50'} flex items-center justify-center p-2 sm:p-4 phone:items-end phone:p-0`}
     >
       <button
         type="button"
@@ -145,14 +145,14 @@ const Modal = ({
       />
       <div
         ref={dialogRef}
-        className={`relative w-full ${widthClass || 'max-w-xl'} max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100vh-2rem)] flex flex-col rounded-lg sm:rounded-lg bg-surface shadow-pop border border-gray-200 max-sm:max-h-[100dvh] max-sm:rounded-none max-sm:border-0`}
+        className={`relative w-full ${widthClass || 'max-w-xl'} max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100vh-2rem)] flex flex-col rounded-lg sm:rounded-lg bg-surface shadow-pop border border-gray-200 max-sm:max-h-[100dvh] max-sm:rounded-none max-sm:border-0 phone:!max-w-none phone:max-h-[94dvh] phone:rounded-b-none phone:rounded-t-xl phone:border-0 phone:pb-[env(safe-area-inset-bottom,0px)]`}
         style={offset.x || offset.y ? { transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` } : undefined}
         role="dialog"
         aria-modal="true"
       >
         {title ? (
           <div
-            className={`flex items-center justify-between px-5 py-3 border-b border-gray-200 shrink-0 ${draggable ? 'sm:cursor-move sm:select-none' : ''}`}
+            className={`flex items-center justify-between px-5 py-3 border-b border-gray-200 shrink-0 phone:px-4 phone:py-2.5 phone-wide:py-1.5 ${draggable ? 'sm:cursor-move sm:select-none' : ''}`}
             onPointerDown={startDrag}
           >
             <h2 className="text-base font-semibold text-gray-900">{title}</h2>
@@ -178,7 +178,7 @@ const Modal = ({
           {children}
         </div>
         {footer ? (
-          <div className="px-3 sm:px-5 py-3 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0">
+          <div className="px-3 sm:px-5 py-3 border-t border-gray-200 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 shrink-0 phone:flex-row phone:flex-wrap phone:py-2 phone:[&>button]:flex-1 phone-wide:[&>button]:flex-none">
             {footer}
           </div>
         ) : null}

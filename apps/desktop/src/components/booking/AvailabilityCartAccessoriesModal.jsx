@@ -639,7 +639,7 @@ export default function AvailabilityCartAccessoriesModal({ isOpen, onClose, cart
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-[190px_1fr] gap-2">
-          <div className="border border-gray-200 rounded-md overflow-hidden h-[40vh] min-h-[10rem]">
+          <div className="border border-gray-200 rounded-md overflow-hidden h-[40vh] min-h-[10rem] phone:flex phone:h-40 phone:flex-col phone-wide:h-[40vh]">
             <div className="px-2 py-1.5 text-[11px] font-semibold text-gray-700 bg-gray-50 border-b border-gray-200">
               Categories
             </div>

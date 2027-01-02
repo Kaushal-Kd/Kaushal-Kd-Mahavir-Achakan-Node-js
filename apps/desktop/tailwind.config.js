@@ -74,5 +74,20 @@ export default {
     backgroundImage: false,
     gradientColorStops: false,
   },
-  plugins: [],
+  plugins: [
+    /**
+     * `phone:` styles a phone held upright or on its side and nothing else (see useIsPhone.js).
+     * The `html` prefix lets it win over sm:/md:, which a phone on its side also matches.
+     */
+    ({ addVariant }) => {
+      addVariant(
+        'phone',
+        '@media (max-width: 639px), (max-width: 1023px) and (max-height: 500px) { html & }'
+      );
+      addVariant(
+        'phone-wide',
+        '@media (min-width: 640px) and (max-width: 1023px) and (max-height: 500px) { html & }'
+      );
+    },
+  ],
 };

@@ -160,7 +160,7 @@ const Dashboard = () => {
       switch (sectionId) {
         case 'kpi':
           return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 phone:grid-cols-2 phone:gap-2 phone-wide:grid-cols-4">
               <KpiCard
                 label="Today Bookings"
                 value={isLoading ? null : overview?.today?.bookings ?? 0}
@@ -198,7 +198,7 @@ const Dashboard = () => {
           );
         case 'ops_stats':
           return (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-4 phone:grid-cols-2 phone:gap-2 phone-wide:grid-cols-4">
               <OpsStatCard
                 title="Item to Collect"
                 subtitle={
@@ -513,7 +513,7 @@ const RemindersCard = () => {
             shouldScroll && 'max-h-80 overflow-y-auto'
           )}
         >
-          <table className="table w-full text-sm table-fixed min-w-[760px]">
+          <table className="table phone-cards w-full text-sm table-fixed min-w-[760px]">
             <thead>
               <tr>
                 <th className={`text-left ${REMINDER_CELL} w-[38%]`}>
@@ -1297,7 +1297,7 @@ const KpiCard = ({
     title={title || undefined}
     onClick={onClick}
     className={clsx(
-      'card p-4 text-left w-full',
+      'card p-4 text-left w-full phone:p-3',
       onClick ? 'cursor-pointer hover:bg-gray-50 transition-colors' : 'cursor-default'
     )}
   >

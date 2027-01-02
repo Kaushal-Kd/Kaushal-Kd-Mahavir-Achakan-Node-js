@@ -25,6 +25,7 @@ import Button from '../../components/ui/Button.jsx';
 import ConfirmDialog from '../../components/ui/ConfirmDialog.jsx';
 import DataTable from '../../components/ui/DataTable.jsx';
 import Input from '../../components/ui/Input.jsx';
+import PhoneFilters from '../../components/list/PhoneFilters.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import TableColumnPicker from '../../components/ui/TableColumnPicker.jsx';
 import { useAdminDelete } from '../../hooks/useAdminDelete.js';
@@ -475,13 +476,13 @@ const SaleList = () => {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3 mb-4">
-        <div className="relative">
+      <div className="flex flex-wrap items-center gap-3 mb-4 phone:gap-2 phone:mb-2">
+        <div className="relative phone:w-full">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             type="text"
             placeholder="Search bill, bill book no., customer, product name or code…"
-            className="border border-gray-200 rounded-md pl-8 pr-3 py-1.5 text-sm w-48"
+            className="border border-gray-200 rounded-md pl-8 pr-3 py-1.5 text-sm w-48 phone:h-10 phone:w-full"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -490,54 +491,60 @@ const SaleList = () => {
           />
         </div>
 
-        <input
-          type="date"
-          className="border border-gray-200 rounded-md px-2.5 py-1.5 text-sm"
-          value={dateFrom}
-          onChange={(e) => {
-            setDateFrom(e.target.value);
-            setPage(1);
-          }}
-        />
-        <span className="text-gray-400 text-xs">to</span>
-        <input
-          type="date"
-          className="border border-gray-200 rounded-md px-2.5 py-1.5 text-sm"
-          value={dateTo}
-          onChange={(e) => {
-            setDateTo(e.target.value);
-            setPage(1);
-          }}
-        />
-
-        <label className="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer">
+        <PhoneFilters
+          activeCount={[dateFrom, dateTo, pendingOnly].filter(Boolean).length}
+          className="!mb-0 w-full"
+          panelClassName="grid grid-cols-2 items-center gap-2 phone-wide:grid-cols-4"
+        >
           <input
-            type="checkbox"
-            checked={pendingOnly}
+            type="date"
+            className="border border-gray-200 rounded-md px-2.5 py-1.5 text-sm phone:h-10 phone:w-full"
+            value={dateFrom}
             onChange={(e) => {
-              setPendingOnly(e.target.checked);
+              setDateFrom(e.target.value);
               setPage(1);
             }}
-            className="rounded border-gray-300"
           />
-          Pending Bills
-        </label>
+          <span className="text-gray-400 text-xs phone:hidden">to</span>
+          <input
+            type="date"
+            className="border border-gray-200 rounded-md px-2.5 py-1.5 text-sm phone:h-10 phone:w-full"
+            value={dateTo}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setPage(1);
+            }}
+          />
 
-        <select
-          className="border border-gray-200 rounded-md px-2.5 py-1.5 text-sm bg-white"
-          value={sortKey}
-          aria-label="Sort sales"
-          onChange={(e) => {
-            setSortKey(e.target.value);
-            setPage(1);
-          }}
-        >
-          {SALE_SORT_OPTS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+          <label className="flex items-center gap-1.5 text-sm text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={pendingOnly}
+              onChange={(e) => {
+                setPendingOnly(e.target.checked);
+                setPage(1);
+              }}
+              className="rounded border-gray-300"
+            />
+            Pending Bills
+          </label>
+
+          <select
+            className="border border-gray-200 rounded-md px-2.5 py-1.5 text-sm bg-white phone:h-10 phone:w-full"
+            value={sortKey}
+            aria-label="Sort sales"
+            onChange={(e) => {
+              setSortKey(e.target.value);
+              setPage(1);
+            }}
+          >
+            {SALE_SORT_OPTS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </PhoneFilters>
 
         <TableColumnPicker {...pickerProps} />
 

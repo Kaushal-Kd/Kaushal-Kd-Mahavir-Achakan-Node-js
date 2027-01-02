@@ -373,7 +373,7 @@ const AccountsConfigTab = () => {
           ) : (
             <div className="rounded-lg border border-gray-200 overflow-hidden bg-white">
               <div className="overflow-x-auto">
-                <table className="table w-full min-w-[1040px] text-xs">
+                <table className="table phone-cards w-full min-w-[1040px] text-xs">
                   <thead className="bg-gray-50 border-b border-gray-200">
                     <tr>
                       <th className="text-left px-3 py-2 whitespace-nowrap">
@@ -492,7 +492,7 @@ const AccountsConfigTab = () => {
           ) : (
             <div className="rounded-lg border border-gray-200 overflow-hidden bg-white">
               <div className="overflow-x-auto">
-                <table className="table w-full min-w-[560px] text-xs">
+                <table className="table phone-cards w-full min-w-[560px] text-xs">
                   <thead className="bg-gray-50 border-b border-gray-200">
                     <tr>
                       <th className="text-left px-3 py-2 whitespace-nowrap">

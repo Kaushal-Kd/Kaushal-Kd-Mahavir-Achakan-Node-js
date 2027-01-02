@@ -7,10 +7,10 @@ const PageHeader = ({ title, description = '', breadcrumbs = null, actions = nul
     breadcrumbs || buildBreadcrumbs(location.pathname).map((b) => ({ label: b.label, to: b.to }));
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4 sm:mb-5">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4 sm:mb-5 phone:mb-2 phone:gap-2 phone-wide:flex-row phone-wide:items-center">
       <div className="min-w-0">
         {crumbs.length > 0 ? (
-          <nav aria-label="Breadcrumb" className="text-xs text-gray-500 mb-1 flex flex-wrap">
+          <nav aria-label="Breadcrumb" className="text-xs text-gray-500 mb-1 flex flex-wrap phone:hidden">
             {crumbs.map((c, i) => (
               <span key={i} className={i > 0 ? 'breadcrumb-sep' : ''}>
                 {c.to && i < crumbs.length - 1 ? (
@@ -27,10 +27,10 @@ const PageHeader = ({ title, description = '', breadcrumbs = null, actions = nul
           </nav>
         ) : null}
         <h1 className="text-lg sm:text-xl font-semibold text-gray-900 break-words">{title}</h1>
-        {description ? <p className="text-sm text-gray-500 mt-0.5">{description}</p> : null}
+        {description ? <p className="text-sm text-gray-500 mt-0.5 phone:hidden">{description}</p> : null}
       </div>
       {actions ? (
-        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 overflow-x-auto pb-1 sm:pb-0 [&>*]:shrink-0">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 overflow-x-auto pb-1 sm:pb-0 [&>*]:shrink-0 phone:flex-wrap phone:overflow-visible phone:pb-0 phone:[&>*]:!shrink">
           {actions}
         </div>
       ) : null}

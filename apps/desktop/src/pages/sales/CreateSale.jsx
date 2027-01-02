@@ -725,7 +725,7 @@ const CreateSale = ({ mode }) => {
         )}
       >
         <legend className="text-xs font-semibold text-gray-600 px-1">Customer Details</legend>
-        <div className="grid grid-cols-4 gap-x-5 gap-y-2">
+        <div className="grid grid-cols-4 gap-x-5 gap-y-2 phone:grid-cols-2 phone:gap-x-3 phone-wide:grid-cols-4">
           <div>
             <label
               htmlFor="sale-date"
@@ -1149,7 +1149,7 @@ const CreateSale = ({ mode }) => {
 
         {/* Items table */}
         <div className="border border-gray-200 rounded-lg overflow-hidden">
-          <table className="table w-full text-xs">
+          <table className="table phone-cards w-full text-xs">
             <thead>
               <tr>
                 <th className="text-left">
@@ -1380,7 +1380,7 @@ const CreateSale = ({ mode }) => {
 
       {/* ── Footer: Remark + Discount/Advance + Totals ── */}
       <fieldset className="border border-gray-200 rounded-lg px-4 pt-2 pb-3 bg-white">
-        <div className="grid grid-cols-[1fr_auto_1fr] gap-6">
+        <div className="grid grid-cols-[1fr_auto_1fr] gap-6 phone:grid-cols-1 phone:gap-4 phone-wide:grid-cols-2">
           {/* Left: Remark */}
           <div>
             <label

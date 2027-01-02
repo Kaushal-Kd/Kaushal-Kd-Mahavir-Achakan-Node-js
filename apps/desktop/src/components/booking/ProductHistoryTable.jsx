@@ -48,7 +48,7 @@ const ProductHistoryTable = ({ rows, loading, fetchError, onEdit }) => {
           Updating…
         </div>
       ) : null}
-      <table className="table w-full text-sm">
+      <table className="table phone-cards w-full text-sm">
         <thead>
           <tr>
             <th className="text-left min-w-[5rem]">

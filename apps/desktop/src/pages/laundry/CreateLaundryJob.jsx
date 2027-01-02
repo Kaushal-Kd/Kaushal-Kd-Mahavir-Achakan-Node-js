@@ -969,7 +969,7 @@ const CreateLaundryJob = () => {
                   : 'Load Washing Queue'}
               </Button>
             </div>
-            <div className="grid grid-cols-[180px_1fr_auto] gap-2 mb-2">
+            <div className="grid grid-cols-[180px_1fr_auto] gap-2 mb-2 phone:grid-cols-1 phone-wide:grid-cols-3">
               <select
                 className="input h-8 text-xs"
                 value={productCategory}
@@ -1028,7 +1028,7 @@ const CreateLaundryJob = () => {
             </div>
 
             <div className="max-h-[46vh] overflow-auto border border-gray-200 rounded">
-              <table className="table w-full text-[11px]">
+              <table className="table phone-cards w-full text-[11px]">
                 <thead className="sticky top-0 bg-gray-50 border-b border-gray-200 z-10">
                   <tr className="h-7">
                     <th className="px-1">
@@ -1125,7 +1125,7 @@ const CreateLaundryJob = () => {
                 <div className="px-2 py-1 text-[11px] font-semibold text-gray-700 bg-gray-50">
                   Category Wash Price
                 </div>
-                <table className="table w-full text-[11px]">
+                <table className="table phone-cards w-full text-[11px]">
                   <thead className="border-b border-gray-200">
                     <tr className="h-7">
                       <th className="px-2 text-left">
@@ -1224,7 +1224,7 @@ const CreateLaundryJob = () => {
             </div>
 
             <div className="max-h-[46vh] overflow-auto border border-gray-200 rounded">
-              <table className="table w-full text-[11px]">
+              <table className="table phone-cards w-full text-[11px]">
                 <thead className="sticky top-0 bg-gray-50 border-b border-gray-200 z-10">
                   <tr className="h-7">
                     <th className="px-1">
@@ -1390,8 +1390,8 @@ const CreateLaundryJob = () => {
         </div>
       </div>
 
-      <div className="fixed bottom-0 left-60 right-0 bg-white border-t border-gray-200 px-3 py-2 z-20">
-        <div className="grid grid-cols-2 md:grid-cols-7 gap-2 text-xs items-center">
+      <div className="fixed bottom-0 left-60 right-0 bg-white border-t border-gray-200 px-3 py-2 z-20 phone:static phone:mt-3 phone:rounded-lg phone:border">
+        <div className="grid grid-cols-2 md:grid-cols-7 gap-2 text-xs items-center phone:grid-cols-2 phone:items-start phone-wide:grid-cols-4">
           <Metric label="Product Total" value={formatCurrency(productTotal)} />
           <Metric label="Accessory Total" value={formatCurrency(accessoryTotal)} />
           <Metric label="Subtotal" value={formatCurrency(subtotal)} />
@@ -1519,7 +1519,7 @@ const CreateLaundryJob = () => {
                   No items match your search.
                 </p>
               ) : (
-                <table className="table w-full text-[11px]">
+                <table className="table phone-cards w-full text-[11px]">
                   <thead className="sticky top-0 bg-gray-50 border-b border-gray-200">
                     <tr className="h-7">
                       <th className="px-1 w-8">

@@ -58,7 +58,7 @@ const SecurityTransactionsModal = ({ isOpen, orderId, onClose, titlePrefix }) =>
         <div className="text-[11px] text-gray-500 py-4">No security transactions yet.</div>
       ) : (
         <div className="table-wrap">
-          <table className="table text-xs">
+          <table className="table phone-cards text-xs">
             <thead>
               <tr>
                 <th>

@@ -326,7 +326,7 @@ const WhatsAppSettingsTab = () => {
         </div>
 
         <div className="table-wrap flex-1 min-h-0 overflow-auto max-h-[calc(100vh-280px)]">
-          <table className="table w-full min-w-[760px]">
+          <table className="table phone-cards w-full min-w-[760px]">
             <thead>
               <tr>
                 <th className="text-left w-[140px]">

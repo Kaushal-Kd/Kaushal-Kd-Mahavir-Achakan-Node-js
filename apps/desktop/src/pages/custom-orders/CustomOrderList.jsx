@@ -43,6 +43,7 @@ import DataTable from '../../components/ui/DataTable.jsx';
 import DatePicker from '../../components/ui/DatePicker.jsx';
 import Input from '../../components/ui/Input.jsx';
 import Modal from '../../components/ui/Modal.jsx';
+import PhoneFilters from '../../components/list/PhoneFilters.jsx';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Select from '../../components/ui/Select.jsx';
 import TableColumnPicker from '../../components/ui/TableColumnPicker.jsx';
@@ -1013,7 +1014,7 @@ const CustomOrderList = () => {
       />
 
       <div className="card w-full min-w-0 p-2.5 mb-2">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-2 w-full min-w-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-2 w-full min-w-0 phone:grid-cols-1">
           <div className="flex items-center gap-1.5 min-w-0 w-full sm:col-span-2 lg:flex-1 lg:max-w-xs">
             <Search size={15} className="text-gray-400 shrink-0" aria-hidden />
             <input
@@ -1028,78 +1029,84 @@ const CustomOrderList = () => {
             />
           </div>
 
-          <label className="flex items-center min-w-0 w-full sm:w-auto">
-            <span className="text-gray-500 sr-only">Status</span>
-            <select
-              className={filterStatusClass}
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                resetPage();
-              }}
-              aria-label="Status"
-            >
-              {statusFilterOptions.map((o) => (
-                <option key={o.value || '_'} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <PhoneFilters
+            activeCount={[status, orderFrom, orderTo, deliveryFrom, deliveryTo].filter(Boolean).length}
+            className="!mb-0 w-full"
+            panelClassName="space-y-2"
+          >
+            <label className="flex items-center min-w-0 w-full sm:w-auto">
+              <span className="text-gray-500 sr-only">Status</span>
+              <select
+                className={filterStatusClass}
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  resetPage();
+                }}
+                aria-label="Status"
+              >
+                {statusFilterOptions.map((o) => (
+                  <option key={o.value || '_'} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-1 min-w-0 w-full sm:col-span-2 lg:w-auto">
-            <select
-              className={filterDateFieldClass}
-              value={dateField}
-              onChange={(e) => setDateField(e.target.value)}
-              aria-label="Date field"
-            >
-              {dateFieldOptions.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <div className={filterDatePickerWrapClass}>
-              <DatePicker
-                className="w-full min-w-0"
-                inputClassName={filterDateInputClass}
-                placeholder="From"
-                value={dateField === 'order' ? orderFrom : deliveryFrom}
-                max={(dateField === 'order' ? orderTo : deliveryTo) || undefined}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  resetPage();
-                  if (dateField === 'order') {
-                    setOrderFrom(next);
-                    if (orderTo && next && orderTo < next) setOrderTo('');
-                  } else {
-                    setDeliveryFrom(next);
-                    if (deliveryTo && next && deliveryTo < next) setDeliveryTo('');
-                  }
-                }}
-              />
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 min-w-0 w-full sm:col-span-2 lg:w-auto">
+              <select
+                className={filterDateFieldClass}
+                value={dateField}
+                onChange={(e) => setDateField(e.target.value)}
+                aria-label="Date field"
+              >
+                {dateFieldOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <div className={filterDatePickerWrapClass}>
+                <DatePicker
+                  className="w-full min-w-0"
+                  inputClassName={filterDateInputClass}
+                  placeholder="From"
+                  value={dateField === 'order' ? orderFrom : deliveryFrom}
+                  max={(dateField === 'order' ? orderTo : deliveryTo) || undefined}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    resetPage();
+                    if (dateField === 'order') {
+                      setOrderFrom(next);
+                      if (orderTo && next && orderTo < next) setOrderTo('');
+                    } else {
+                      setDeliveryFrom(next);
+                      if (deliveryTo && next && deliveryTo < next) setDeliveryTo('');
+                    }
+                  }}
+                />
+              </div>
+              <span className="text-gray-400 shrink-0 text-xs">–</span>
+              <div className={filterDatePickerWrapClass}>
+                <DatePicker
+                  className="w-full min-w-0"
+                  inputClassName={filterDateInputClass}
+                  placeholder="To"
+                  panelAlign="end"
+                  value={dateField === 'order' ? orderTo : deliveryTo}
+                  min={(dateField === 'order' ? orderFrom : deliveryFrom) || undefined}
+                  onChange={(e) => {
+                    resetPage();
+                    if (dateField === 'order') {
+                      setOrderTo(e.target.value);
+                    } else {
+                      setDeliveryTo(e.target.value);
+                    }
+                  }}
+                />
+              </div>
             </div>
-            <span className="text-gray-400 shrink-0 text-xs">–</span>
-            <div className={filterDatePickerWrapClass}>
-              <DatePicker
-                className="w-full min-w-0"
-                inputClassName={filterDateInputClass}
-                placeholder="To"
-                panelAlign="end"
-                value={dateField === 'order' ? orderTo : deliveryTo}
-                min={(dateField === 'order' ? orderFrom : deliveryFrom) || undefined}
-                onChange={(e) => {
-                  resetPage();
-                  if (dateField === 'order') {
-                    setOrderTo(e.target.value);
-                  } else {
-                    setDeliveryTo(e.target.value);
-                  }
-                }}
-              />
-            </div>
-          </div>
+          </PhoneFilters>
 
           <Button
             type="button"

@@ -341,7 +341,7 @@ const TopBar = () => {
 
   return (
     <div className="shrink-0 border-b border-gray-200 bg-surface">
-    <header className="h-14 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 lg:px-5">
+    <header className="h-14 phone:h-12 phone-wide:h-11 flex items-center gap-2 sm:gap-3 px-3 sm:px-4 lg:px-5">
       {isMobileNav ? (
         <button
           type="button"

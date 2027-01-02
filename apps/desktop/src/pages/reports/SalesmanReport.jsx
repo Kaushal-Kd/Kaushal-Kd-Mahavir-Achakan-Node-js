@@ -342,7 +342,7 @@ const SalesmanReport = () => {
       />
 
       <div className="card relative z-10 px-3 py-2 mb-3 overflow-x-auto">
-        <div className="flex flex-nowrap items-center gap-2 min-w-max">
+        <div className="flex flex-nowrap items-center gap-2 min-w-max phone:min-w-0 phone:flex-wrap">
           <label className="flex items-center gap-1.5 shrink-0">
             <span className="text-[11px] font-medium text-gray-500 whitespace-nowrap">
               Salesman

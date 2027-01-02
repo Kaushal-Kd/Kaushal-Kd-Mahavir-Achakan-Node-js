@@ -1,6 +1,6 @@
 /** Shared layout classes so list filters stay usable on phones. */
 export const FILTER_CARD =
-  'card p-2.5 mb-2 min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end gap-2 text-xs';
+  'card p-2.5 mb-2 min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end gap-2 text-xs phone:grid-cols-2 phone:mb-0 phone-wide:grid-cols-3';
 
 export const FILTER_FIELD = 'min-w-0 w-full lg:w-auto';
 

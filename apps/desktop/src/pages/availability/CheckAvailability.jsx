@@ -1763,7 +1763,7 @@ const AvailabilityResult = ({
             This product is waiting in the washing queue. Remove it here to make it available for rent again.
           </div>
           <div className="overflow-x-auto border border-gray-200 rounded-md">
-            <table className="table w-full text-sm">
+            <table className="table phone-cards w-full text-sm">
               <thead>
                 <tr>
                   <th className="text-left">
@@ -1828,7 +1828,7 @@ const AvailabilityResult = ({
             This product is already with the laundry vendor. Contact the vendor or pickup person below for return timing.
           </div>
           <div className="overflow-x-auto border border-gray-200 rounded-md">
-            <table className="table w-full text-sm">
+            <table className="table phone-cards w-full text-sm">
               <thead>
                 <tr>
                   <th className="text-left">
@@ -1891,7 +1891,7 @@ const AvailabilityResult = ({
           <div className="text-sm text-gray-500 italic">No active bookings in this window.</div>
         ) : (
           <div className="overflow-x-auto border border-gray-200 rounded-md">
-            <table className="table w-full text-sm">
+            <table className="table phone-cards w-full text-sm">
               <thead>
                 <tr>
                   <th className="text-left">
@@ -2328,7 +2328,7 @@ const CartListView = ({
 
           {/* Per-customer items */}
           <div className="overflow-x-auto">
-            <table className="table w-full text-sm">
+            <table className="table phone-cards w-full text-sm">
               <thead>
                 <tr>
                   <th className="text-left">

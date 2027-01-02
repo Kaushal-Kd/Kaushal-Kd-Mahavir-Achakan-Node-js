@@ -4,7 +4,9 @@ import { useEffect, useRef } from 'react';
 
 import { useIsLgUp } from '../../hooks/useBreakpoint.js';
 import { isModalCloseGuardActive } from '../../lib/modalCloseGuard.js';
+import { useIsPhone } from '../../hooks/useIsPhone.js';
 import EmptyState from './EmptyState.jsx';
+import PhoneRecordCard from './PhoneRecordCard.jsx';
 import Skeleton from './Skeleton.jsx';
 import TableListFooter from './TableListFooter.jsx';
 import { renderTableHeader } from './TableHeaderLabel.jsx';
@@ -20,6 +22,8 @@ const DataTable = ({
   embedded = false,
   getRowClassName = null,
   mobileCardRender = null,
+  phoneColumnCard = false,
+  phoneExtraColumns = null,
   scrollClassName = '',
   visibleCount,
   totalCount,
@@ -38,6 +42,7 @@ const DataTable = ({
   wrapCells = false,
 }) => {
   const isLgUp = useIsLgUp();
+  const isPhone = useIsPhone();
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -94,6 +99,20 @@ const DataTable = ({
     : 'table-wrap overflow-hidden flex flex-col min-w-0';
   const listScrollClass = embedded ? clsx(scrollMax, 'bg-transparent') : scrollMax;
 
+  if (loading && isPhone) {
+    return (
+      <div className="space-y-2" role="status" aria-label="Loading">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="space-y-2 rounded-lg border border-gray-200 bg-surface p-3">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-3 w-1/3" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className={listShellClass || undefined}>
@@ -143,6 +162,11 @@ const DataTable = ({
   if (useMobileCards) {
     const selectColumn = findColumn(columns, 'select');
     const actionColumns = findActionColumns(columns);
+    const phoneColumns = [
+      ...columns,
+      ...(phoneExtraColumns || []).filter((extra) => !columns.some((c) => c.key === extra.key)),
+    ];
+    const columnCard = isPhone && (phoneColumnCard || typeof mobileCardRender !== 'function');
 
     return (
       <>
@@ -158,7 +182,7 @@ const DataTable = ({
                   rowClass
                 )}
               >
-                {selectColumn?.render ? (
+                {selectColumn?.render && !columnCard ? (
                   <div className="mb-2 flex items-center gap-2 border-b border-gray-100 pb-2">
                     {selectColumn.render(row)}
                     <span className="text-[11px] font-medium text-gray-500">Select row</span>
@@ -181,7 +205,21 @@ const DataTable = ({
                   }
                   className={clsx('min-w-0', onRowClick ? 'cursor-pointer text-left w-full' : '')}
                 >
-                  {renderMobileRow(row)}
+                  {columnCard ? (
+                    <PhoneRecordCard
+                      row={row}
+                      columns={phoneColumns}
+                      leading={
+                        selectColumn?.render ? (
+                          <div className="-m-2 flex h-11 w-9 shrink-0 items-center justify-center [&_input]:!h-5 [&_input]:!w-5">
+                            {selectColumn.render(row)}
+                          </div>
+                        ) : null
+                      }
+                    />
+                  ) : (
+                    renderMobileRow(row)
+                  )}
                 </div>
                 {actionColumns.length > 0 ? (
                   <MobileCardActions columns={actionColumns} row={row} />
@@ -266,6 +304,10 @@ DataTable.propTypes = {
   embedded: PropTypes.bool,
   getRowClassName: PropTypes.func,
   mobileCardRender: PropTypes.func,
+  /** On a phone build the card from the columns even when `mobileCardRender` is given. */
+  phoneColumnCard: PropTypes.bool,
+  /** Shown on the phone card even when unticked, for facts staff need at a glance. */
+  phoneExtraColumns: PropTypes.array,
   scrollClassName: PropTypes.string,
   visibleCount: PropTypes.number,
   totalCount: PropTypes.number,
@@ -320,7 +362,7 @@ function invokeRowClick(e, row, handler) {
 }
 
 const MobileCardActions = ({ columns, row }) => (
-  <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-gray-100 pt-2 [&_button]:min-h-9 [&_button]:min-w-9 [&_button]:inline-flex [&_button]:items-center [&_button]:justify-center">
+  <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-gray-100 pt-2 [&_button]:min-h-9 [&_button]:min-w-9 [&_button]:inline-flex [&_button]:items-center [&_button]:justify-center phone:[&>div>div]:!flex phone:[&>div>div]:w-full phone:[&>div>div]:!flex-wrap phone:[&>div]:w-full phone:[&>div>div>*]:flex-1 phone:[&_button]:!min-h-10 phone:[&_button]:!min-w-max phone:[&_button]:w-full phone:[&_button]:!px-1">
     {columns.map((c) => (
       <div key={c.key}>{c.render(row)}</div>
     ))}

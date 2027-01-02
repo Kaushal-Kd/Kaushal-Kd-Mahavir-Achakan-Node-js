@@ -5189,9 +5189,9 @@ const CreateOrder = ({ mode, orderId }) => {
 
           <div
             ref={customerFieldRef}
-            className="grid grid-cols-1 md:grid-cols-[minmax(12rem,1fr)_repeat(5,minmax(0,1fr))] gap-2"
+            className="grid grid-cols-1 md:grid-cols-[minmax(12rem,1fr)_repeat(5,minmax(0,1fr))] gap-2 phone:grid-cols-2 phone-wide:grid-cols-3"
           >
-            <div ref={bookingDateTimeFieldRef}>
+            <div ref={bookingDateTimeFieldRef} className="phone:col-span-2 phone-wide:col-span-1">
               <Input
                 label="Booking date & time"
                 type="datetime-local"
@@ -5387,7 +5387,7 @@ const CreateOrder = ({ mode, orderId }) => {
                 </p>
               </div>
             ) : null}
-            <div className="md:col-span-6 grid grid-cols-1 md:grid-cols-6 gap-2">
+            <div className="md:col-span-6 grid grid-cols-1 md:grid-cols-6 gap-2 phone:col-span-full phone:grid-cols-2 phone-wide:grid-cols-4">
               <div className="md:col-span-1 min-w-0">
                 <label htmlFor="booking-whatsapp-source" className="label">
                   WhatsApp Number
@@ -5431,7 +5431,7 @@ const CreateOrder = ({ mode, orderId }) => {
                   />
                 )}
               </div>
-              <div className="md:col-span-3 min-w-0">
+              <div className="md:col-span-3 min-w-0 phone:col-span-2 phone-wide:col-span-1">
                 <Input
                   label="Address"
                   required
@@ -5501,10 +5501,10 @@ const CreateOrder = ({ mode, orderId }) => {
             </div>
           )}
 
-          <div className="flex w-full min-w-0 flex-wrap items-end gap-1.5 overflow-x-visible pb-0.5 sm:gap-2">
+          <div className="flex w-full min-w-0 flex-wrap items-end gap-1.5 overflow-x-visible pb-0.5 sm:gap-2 phone:gap-2">
             <div
               ref={productCodeFieldRef}
-              className="relative z-30 w-[9.5rem] shrink-0 sm:w-[10.5rem]"
+              className="relative z-30 w-[9.5rem] shrink-0 sm:w-[10.5rem] phone:w-[calc(100%-4.5rem)] phone-wide:w-[16rem]"
             >
               <Input
                 ref={productSearchInputRef}
@@ -5718,7 +5718,7 @@ const CreateOrder = ({ mode, orderId }) => {
                 : null}
             </div>
 
-            <div className="w-[3.5rem] shrink-0">
+            <div className="w-[3.5rem] shrink-0 phone:w-16">
               <Input
                 label="Qty"
                 type="number"
@@ -5729,7 +5729,7 @@ const CreateOrder = ({ mode, orderId }) => {
               />
             </div>
 
-            <div ref={pickupDateFieldRef} className="w-[8.25rem] shrink-0 sm:w-[8.5rem]">
+            <div ref={pickupDateFieldRef} className="w-[8.25rem] shrink-0 sm:w-[8.5rem] phone:w-[calc(50%-0.25rem)] phone-wide:w-[9.5rem]">
               <Input
                 label="Delivery Date*"
                 type="date"
@@ -5748,7 +5748,7 @@ const CreateOrder = ({ mode, orderId }) => {
               />
             </div>
 
-            <div className="w-[7.5rem] shrink-0 sm:w-[8rem]">
+            <div className="w-[7.5rem] shrink-0 sm:w-[8rem] phone:w-[calc(50%-0.25rem)] phone-wide:w-[8.5rem]">
               <Select
                 label="Delivery Time"
                 value={pickupTime}
@@ -5761,7 +5761,7 @@ const CreateOrder = ({ mode, orderId }) => {
               />
             </div>
 
-            <div ref={returnDateFieldRef} className="w-[8.25rem] shrink-0 sm:w-[8.5rem]">
+            <div ref={returnDateFieldRef} className="w-[8.25rem] shrink-0 sm:w-[8.5rem] phone:w-[calc(50%-0.25rem)] phone-wide:w-[9.5rem]">
               <Input
                 label="Return Date*"
                 type="date"
@@ -5776,7 +5776,7 @@ const CreateOrder = ({ mode, orderId }) => {
               />
             </div>
 
-            <div className="w-[7.5rem] shrink-0 sm:w-[8rem]">
+            <div className="w-[7.5rem] shrink-0 sm:w-[8rem] phone:w-[calc(50%-0.25rem)] phone-wide:w-[8.5rem]">
               <Select
                 label="Return Time"
                 value={returnTime}
@@ -5788,7 +5788,7 @@ const CreateOrder = ({ mode, orderId }) => {
                 options={timeSelectOptions}
               />
             </div>
-            <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap gap-2 phone:basis-full phone:[&>*]:!h-11">
               <Button
                 type="button"
                 className="h-8 min-w-0 flex-1 basis-0 px-2 sm:px-4"
@@ -5833,7 +5833,7 @@ const CreateOrder = ({ mode, orderId }) => {
           ) : null}
 
           <div className="mt-2 overflow-x-auto border border-gray-200 rounded-md">
-            <table className="table w-full text-xs">
+            <table className="table phone-cards w-full text-xs">
               <thead>
                 <tr>
                   {showLineReorder ? (
@@ -7391,7 +7391,7 @@ const CreateOrder = ({ mode, orderId }) => {
           ) : null}
 
           <div className="grid grid-cols-1 md:grid-cols-[190px_1fr] gap-2">
-            <div className="border border-gray-200 rounded-md overflow-hidden h-[46vh]">
+            <div className="border border-gray-200 rounded-md overflow-hidden h-[46vh] phone:flex phone:h-40 phone:flex-col phone-wide:h-[46vh]">
               <div className="px-2 py-1.5 text-[11px] font-semibold text-gray-700 bg-gray-50 border-b border-gray-200">
                 Categories
               </div>

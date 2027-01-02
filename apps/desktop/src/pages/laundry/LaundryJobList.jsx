@@ -711,7 +711,7 @@ const LaundryJobList = () => {
                   No items match your search.
                 </p>
               ) : (
-                <table className="table w-full text-[11px]">
+                <table className="table phone-cards w-full text-[11px]">
                   <thead className="sticky top-0">
                     <tr>
                       <th className="text-center">

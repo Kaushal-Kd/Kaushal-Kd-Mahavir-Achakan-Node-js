@@ -208,7 +208,7 @@ const RemindersTab = () => {
               </p>
             ) : (
               <div className="rounded-md border border-gray-200 overflow-x-auto">
-                <table className="table w-full text-sm table-fixed min-w-[640px]">
+                <table className="table phone-cards w-full text-sm table-fixed min-w-[640px]">
                   <thead>
                     <tr>
                       <th className={`text-left ${REMINDER_CELL} w-[42%]`}>
